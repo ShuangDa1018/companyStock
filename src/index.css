@@ -1,0 +1,165 @@
+@import "tailwindcss";
+@import "@heroui/styles";
+
+/*
+ * 设计系统
+ * ------------------------------------------------------------
+ * 组件层：HeroUI v3（Card / Chip / Tabs / Accordion / Table …）
+ * 视觉层：参考 TradingView —— 深色 #131722 画布、#2962ff 强调色、
+ *         低对比分隔线、等宽数字、紧凑数据面板。
+ * 这里只覆盖 HeroUI 的语义变量，组件内部一律用语义类名（bg-surface、
+ * text-muted、border-border、text-up …），不写死颜色。
+ *
+ * 覆盖写在 layer 之外，所以一定比 HeroUI 的 @layer base 优先；
+ * 深色用 :root.dark（比 :root 后声明、同优先级）覆盖浅色。
+ */
+
+:root {
+  --font-ui: "Inter", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-num: "IBM Plex Mono", "SF Mono", ui-monospace, Menlo, monospace;
+
+  --radius: 0.5rem;
+
+  /* TradingView light */
+  --background: #ffffff;
+  --foreground: #131722;
+  --surface: #ffffff;
+  --surface-secondary: #f0f3fa;
+  --surface-tertiary: #e0e3eb;
+  --overlay: #ffffff;
+  --muted: #6a6d78;
+  --default: #f0f3fa;
+  --default-foreground: #131722;
+  --field-background: #f0f3fa;
+  --border: #e0e3eb;
+  --separator: #e0e3eb;
+  --accent: #2962ff;
+  --accent-foreground: #ffffff;
+  --success: #089981;
+  --danger: #f23645;
+  --warning: #ff9800;
+  --link: #2962ff;
+
+  /* 涨跌色：沿用 A 股习惯，红涨绿跌 */
+  --up: #f23645;
+  --down: #089981;
+  --flat: #787b86;
+
+  /* 顶栏高度：移动端搜索框单独一行。吸顶元素与锚点偏移都基于它 */
+  --header-h: 101px;
+  --subnav-h: 44px;
+}
+@media (min-width: 48rem) {
+  :root {
+    --header-h: 57px;
+  }
+}
+
+:root.dark,
+:root[data-theme="dark"] {
+  --background: #0f1117;
+  --foreground: #d1d4dc;
+  --surface: #161a25;
+  --surface-secondary: #1e222d;
+  --surface-tertiary: #2a2e39;
+  --overlay: #1e222d;
+  --muted: #868993;
+  --default: #2a2e39;
+  --default-foreground: #d1d4dc;
+  --field-background: #1e222d;
+  --border: #2a2e39;
+  --separator: #232733;
+  --accent: #2962ff;
+  --accent-foreground: #ffffff;
+  --link: #5b8cff;
+}
+
+@theme inline {
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-num);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-flat: var(--flat);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    min-height: 100vh;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--accent) 35%, transparent);
+  }
+  a {
+    color: inherit;
+  }
+}
+
+/* 等宽、等高数字：价格 / 涨跌 / 指标统一用它 */
+@utility num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* TradingView 式数据面板：细边框、无阴影 */
+@utility panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 1.5);
+}
+
+@utility container-page {
+  width: min(1280px, calc(100% - 32px));
+  margin-inline: auto;
+}
+
+/* 跑马灯行情条（尊重减少动态效果设置） */
+@keyframes ticker {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+@utility animate-ticker {
+  animation: ticker 60s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* 站名「稳票」：蓝→青渐变字，一道高光每隔几秒扫过；悬停时立即再扫一次。 */
+@keyframes brand-sheen {
+  0%, 70% { background-position: 200% 0, 0 0; }
+  100% { background-position: -100% 0, 0 0; }
+}
+
+@utility brand-logo {
+  background-image:
+    linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.75) 50%, transparent 65%),
+    linear-gradient(90deg, var(--accent), #00bcd4);
+  background-size: 200% 100%, 100% 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: brand-sheen 6s ease-in-out infinite;
+  transition: filter 0.2s;
+
+  &:hover {
+    animation-duration: 1.2s;
+    filter: drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 45%, transparent));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
