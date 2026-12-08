@@ -19,16 +19,16 @@ const PATHS = [
 /** 期权首页：查期权链（主任务）+ 常用标的 + 概念入口。 */
 export default function OptionsHome() {
   const [params] = useSearchParams()
-  useDocumentTitle('期权')
+  useDocumentTitle('期权链')
   const { data } = useApi<{ quotes: QuoteLite[] }>(api.quotes(OPTION_POPULAR.map((item) => item.secid)))
   const recent = readRecent().filter((item) => usSymbolOf(item.secid))
 
-  // 旧链接 /options?c=delta 指向概念手册
+  // 旧链接 /options?c=delta 指向期权学堂
   const legacy = params.get('c')
   if (legacy) return <Navigate to={optionsPath.learn(legacy)} replace />
 
   return (
-    <div className="py-8 sm:py-10">
+    <div className="py-4 sm:py-6">
       <section className="max-w-3xl">
         <h1 className="m-0 text-3xl font-semibold tracking-tight sm:text-4xl">美股期权链</h1>
         <p className="m-0 mt-3 text-base text-muted">

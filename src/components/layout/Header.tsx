@@ -1,16 +1,21 @@
 import { Button, Kbd } from '@heroui/react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useTheme } from '../../hooks/useTheme'
 import { SearchBox } from '../SearchBox'
 
+/**
+ * 一级导航按“要做的事”分：读公司 / 看期权数据 / 学期权。
+ * 评分规则是评分的说明文档，从评分卡、首页和页脚进入。
+ */
 const NAV = [
-  { to: '/', label: '首页', end: true },
-  { to: '/options', label: '期权', end: false },
-  { to: '/method', label: '评分规则', end: false },
+  { to: '/', label: '公司研究', match: (path: string) => path === '/' || path.startsWith('/c/') || path === '/method' },
+  { to: '/options', label: '期权链', match: (path: string) => path.startsWith('/options') },
+  { to: '/learn', label: '期权学堂', match: (path: string) => path.startsWith('/learn') },
 ]
 
 export function Header() {
-  const home = useLocation().pathname === '/'
+  const { pathname } = useLocation()
+  const home = pathname === '/'
   const [theme, toggleTheme] = useTheme()
 
   return (
@@ -21,21 +26,22 @@ export function Header() {
         </Link>
 
         <nav className="flex items-center gap-1" aria-label="栏目">
-          {NAV.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                [
-                  'rounded-md px-2.5 py-1.5 text-sm no-underline transition-colors',
-                  isActive ? 'bg-default text-foreground' : 'text-muted hover:text-foreground',
-                ].join(' ')
-              }
-            >
-              {item.label}
-            </NavLink>
-          ))}
+          {NAV.map((item) => {
+            const on = item.match(pathname)
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                aria-current={on ? 'page' : undefined}
+                className={[
+                  'rounded-md px-2.5 py-1.5 text-sm whitespace-nowrap no-underline transition-colors',
+                  on ? 'bg-default text-foreground' : 'text-muted hover:text-foreground',
+                ].join(' ')}
+              >
+                {item.label}
+              </Link>
+            )
+          })}
         </nav>
 
         <div className="ml-auto flex items-center gap-2">

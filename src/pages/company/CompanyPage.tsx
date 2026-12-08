@@ -3,7 +3,7 @@ import { useEffect, useMemo } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { Company } from '../../../shared/types'
 import { Panel } from '../../components/ui/Panel'
-import { useDocumentTitle } from '../../hooks/misc'
+import { useDocumentTitle, useScrollingSticky } from '../../hooks/misc'
 import { useApi } from '../../hooks/useApi'
 import { api } from '../../lib/api'
 import { buildStory } from '../../lib/narrative'
@@ -12,7 +12,8 @@ import { scoreCompany } from '../../lib/score'
 import { KeyStats } from './KeyStats'
 import { ScoreCard } from './ScoreCard'
 import { SectionNav } from './SectionNav'
-import { Paragraph, SECTION_SLOTS } from './sections'
+import { Paragraph } from './Paragraph'
+import { SECTION_SLOTS } from './sections'
 import { SymbolHeader } from './SymbolHeader'
 
 export default function CompanyPage() {
@@ -32,11 +33,14 @@ export default function CompanyPage() {
 
 function Dossier({ company }: { company: Company }) {
   const score = useMemo(() => scoreCompany(company), [company])
+  const aside = useScrollingSticky<HTMLElement>()
   const story = useMemo(() => buildStory(company, score), [company, score])
   // 没有文字也没有图表的段落直接不渲染
   const sections = story.sections
     .map((section) => ({ section, slot: SECTION_SLOTS[section.id]?.(company) ?? {} }))
     .filter(({ section, slot }) => section.paragraphs.length || slot.before || slot.after)
+    // 段落可能被跳过，序号按实际渲染的位置重排
+    .map(({ section, slot }, i) => ({ section: { ...section, index: String(i + 1).padStart(2, '0') }, slot }))
   const nav = [
     ...sections.map(({ section }) => ({ id: section.id, label: section.title })),
     { id: 'risks', label: '风险' },
@@ -49,10 +53,6 @@ function Dossier({ company }: { company: Company }) {
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-4">
-          <div className="rounded-xl border border-accent/30 bg-accent/8 px-4 py-3.5 sm:px-5">
-            <p className="m-0 text-[15px] leading-relaxed">{story.thesis}</p>
-          </div>
-
           {sections.map(({ section, slot }) => {
             return (
               <Panel key={section.id} id={section.id} index={section.index} title={section.title}>
@@ -65,7 +65,7 @@ function Dossier({ company }: { company: Company }) {
             )
           })}
 
-          <Panel id="risks" index={String(story.sections.length + 1).padStart(2, '0')} title="风险">
+          <Panel id="risks" index={String(sections.length + 1).padStart(2, '0')} title="风险">
             <ul className="m-0 list-none space-y-2 p-0">
               {story.risks.map((risk) => (
                 <li key={risk} className="flex max-w-[72ch] gap-2.5 text-sm leading-relaxed">
@@ -77,8 +77,9 @@ function Dossier({ company }: { company: Company }) {
           </Panel>
         </div>
 
-        <aside className="order-first space-y-4 lg:sticky lg:top-[calc(var(--header-h)+var(--subnav-h)+20px)] lg:order-none">
-          <ScoreCard result={score} />
+        {/* 吸顶但不另开滚动条：比一屏高时跟着页面滚，见 useScrollingSticky */}
+        <aside ref={aside} className="order-first space-y-4 lg:sticky lg:order-none">
+          <ScoreCard result={score} company={company} />
           <KeyStats company={company} />
         </aside>
       </div>

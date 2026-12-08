@@ -3,6 +3,7 @@ import type {
   Bar,
   BusinessMix,
   Company,
+  Dividend,
   Forecast,
   MarketKind,
   QuoteLite,
@@ -12,6 +13,7 @@ import type {
   YearPoint,
 } from '../shared/types'
 import { cached } from './lib/cache'
+import { loadProducts } from './products'
 
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36'
@@ -126,7 +128,11 @@ function asText(value: unknown): string | null {
 
 function str(value: unknown): string | null {
   if (typeof value !== 'string') return null
-  const text = value.replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/[ \t]{2,}/g, ' ').trim()
+  const text = value
+    .replace(/\u00a0/g, ' ')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim()
   if (!text || text === '--' || text === '-') return null
   return text
 }
@@ -235,8 +241,9 @@ function parseQuote(kind: MarketKind, fields: string[] | undefined, fallbackCurr
     base.volume = at(fields, 6) == null ? null : (at(fields, 6) as number) * 100
     base.amount = at(fields, 37) == null ? null : (at(fields, 37) as number) * 10000
     base.turnover = at(fields, 38) == null ? null : (at(fields, 38) as number) / 100
-    base.peDynamic = at(fields, 39)
-    base.pe = at(fields, 52) ?? at(fields, 39)
+    // 腾讯 A 股快照：39 位是滚动市盈率（TTM），52 位是按最新季报年化的“动态”市盈率
+    base.pe = at(fields, 39) ?? at(fields, 52)
+    base.peDynamic = at(fields, 52)
     base.pb = at(fields, 46)
     base.week52High = at(fields, 67)
     base.week52Low = at(fields, 68)
@@ -446,6 +453,8 @@ async function loadProfile(id: Identity): Promise<Profile | null> {
 
 type Financials = {
   reportName: string | null
+  /** 最新报告覆盖的月数（一季报 3、中报 6、三季报 9、年报 12） */
+  periodMonths: number | null
   reportCurrency: string | null
   revenue: number | null
   profit: number | null
@@ -505,7 +514,10 @@ async function loadFinancialRows(id: Identity): Promise<Record<string, unknown>[
     client: 'PC',
   })
   const json = asRecord(
-    await getJson(`https://datacenter.eastmoney.com/securities/api/data/v1/get?${params}`, 'https://data.eastmoney.com/'),
+    await getJson(
+      `https://datacenter.eastmoney.com/securities/api/data/v1/get?${params}`,
+      'https://data.eastmoney.com/',
+    ),
   )
   const result = asRecord(json?.result)
   const rows = result?.data
@@ -513,15 +525,58 @@ async function loadFinancialRows(id: Identity): Promise<Record<string, unknown>[
   return rows.map(asRecord).filter((row): row is Record<string, unknown> => !!row)
 }
 
+/** 报告覆盖几个月：用来把累计口径的收益率年化。 */
+function periodMonthsOf(kind: MarketKind, row: Record<string, unknown>): number | null {
+  const report = str(row.REPORT_TYPE) ?? ''
+  if (kind === 'US') {
+    if (report.endsWith('/FY')) return 12
+    const q = /\/Q(\d)$/.exec(report)
+    if (!q) return null
+    const n = Number(q[1])
+    // 美股：Q6/Q9 为累计，Q1–Q4 为单季
+    return n === 6 || n === 9 ? n : 3
+  }
+  const label = `${report}${str(row.REPORT_DATE_NAME) ?? ''}`
+  if (label.includes('一季')) return 3
+  if (label.includes('中报') || label.includes('半年')) return 6
+  if (label.includes('三季')) return 9
+  if (label.includes('年报')) return 12
+  if (kind === 'A') {
+    const month = Number((str(row.REPORT_DATE) ?? '').slice(5, 7))
+    if ([3, 6, 9, 12].includes(month)) return month
+  }
+  return null
+}
+
+/** 美股：取最新报告日里覆盖最长的那一行（年报 > 累计季报 > 一季度单季）。 */
+function latestUsRow(rows: Record<string, unknown>[]): Record<string, unknown> | undefined {
+  const dates = [...new Set(rows.map((row) => str(row.REPORT_DATE)?.slice(0, 10)).filter(Boolean))].sort().reverse()
+  for (const date of dates) {
+    const sameDay = rows.filter((row) => str(row.REPORT_DATE)?.slice(0, 10) === date)
+    const ranked = sameDay
+      .map((row) => ({ row, months: periodMonthsOf('US', row) ?? 0, single: str(row.DATE_TYPE) === '单季报' }))
+      // 单季报只有在它本身就是财年第一季时才等于累计口径
+      .filter((item) => !item.single || /\/Q1$/.test(str(item.row.REPORT_TYPE) ?? ''))
+      .sort((a, b) => b.months - a.months)
+    if (ranked.length) return ranked[0].row
+  }
+  return rows.find((row) => isAnnual(row, 'US'))
+}
+
+function annualize(value: number | null, months: number | null): number | null {
+  if (value == null || months == null || months >= 12 || months <= 0) return value
+  return (value * 12) / months
+}
+
 function mapFinancials(kind: MarketKind, rows: Record<string, unknown>[]): Financials | null {
-  const latest = (kind === 'US' ? rows.find((row) => isAnnual(row, kind)) : undefined) ?? rows[0]
+  const latest = (kind === 'US' ? latestUsRow(rows) : undefined) ?? rows[0]
   if (!latest) return null
+  const periodMonths = periodMonthsOf(kind, latest)
   const annual = rows
     .filter((row) => isAnnual(row, kind))
     .map((row) => ({
       year: yearLabel(row),
-      revenue:
-        kind === 'A' ? rowNum(row, 'TOTALOPERATEREVE') : rowNum(row, 'OPERATE_INCOME'),
+      revenue: kind === 'A' ? rowNum(row, 'TOTALOPERATEREVE') : rowNum(row, 'OPERATE_INCOME'),
       profit:
         kind === 'A'
           ? rowNum(row, 'PARENTNETPROFIT')
@@ -536,6 +591,7 @@ function mapFinancials(kind: MarketKind, rows: Record<string, unknown>[]): Finan
   if (kind === 'A') {
     return {
       reportName: reportLabel(latest),
+      periodMonths,
       reportCurrency: normCurrency(latest.CURRENCY, 'CNY'),
       revenue: rowNum(latest, 'TOTALOPERATEREVE'),
       profit: rowNum(latest, 'PARENTNETPROFIT'),
@@ -543,8 +599,8 @@ function mapFinancials(kind: MarketKind, rows: Record<string, unknown>[]): Finan
       profitGrowth: pct(latest, 'PARENTNETPROFITTZ'),
       grossMargin: pct(latest, 'XSMLL'),
       netMargin: pct(latest, 'XSJLL'),
-      roe: pct(latest, 'ROEJQ'),
-      roa: pct(latest, 'ZZCJLL'),
+      roe: annualize(pct(latest, 'ROEJQ'), periodMonths),
+      roa: annualize(pct(latest, 'ZZCJLL'), periodMonths),
       debtAsset: pct(latest, 'ZCFZL'),
       currentRatio: rowNum(latest, 'LD'),
       quickRatio: rowNum(latest, 'SD'),
@@ -562,6 +618,7 @@ function mapFinancials(kind: MarketKind, rows: Record<string, unknown>[]): Finan
   if (kind === 'HK') {
     return {
       reportName: reportLabel(latest),
+      periodMonths,
       reportCurrency: normCurrency(latest.CURRENCY, 'HKD'),
       revenue: rowNum(latest, 'OPERATE_INCOME'),
       profit: rowNum(latest, 'HOLDER_PROFIT'),
@@ -569,8 +626,8 @@ function mapFinancials(kind: MarketKind, rows: Record<string, unknown>[]): Finan
       profitGrowth: pct(latest, 'HOLDER_PROFIT_YOY'),
       grossMargin: pct(latest, 'GROSS_PROFIT_RATIO'),
       netMargin: pct(latest, 'NET_PROFIT_RATIO'),
-      roe: pct(latest, 'ROE_AVG'),
-      roa: pct(latest, 'ROA'),
+      roe: annualize(pct(latest, 'ROE_AVG'), periodMonths),
+      roa: annualize(pct(latest, 'ROA'), periodMonths),
       debtAsset: pct(latest, 'DEBT_ASSET_RATIO'),
       currentRatio: rowNum(latest, 'CURRENT_RATIO'),
       quickRatio: null,
@@ -586,7 +643,8 @@ function mapFinancials(kind: MarketKind, rows: Record<string, unknown>[]): Finan
     }
   }
   return {
-    reportName: reportLabel(latest),
+    reportName: usReportName(latest, periodMonths),
+    periodMonths,
     reportCurrency: normCurrency(latest.CURRENCY_ABBR ?? latest.CURRENCY, 'USD'),
     revenue: rowNum(latest, 'OPERATE_INCOME'),
     profit: rowNum(latest, 'PARENT_HOLDER_NETPROFIT'),
@@ -594,8 +652,8 @@ function mapFinancials(kind: MarketKind, rows: Record<string, unknown>[]): Finan
     profitGrowth: pct(latest, 'PARENT_HOLDER_NETPROFIT_YOY'),
     grossMargin: pct(latest, 'GROSS_PROFIT_RATIO'),
     netMargin: pct(latest, 'NET_PROFIT_RATIO'),
-    roe: pct(latest, 'ROE_AVG'),
-    roa: pct(latest, 'ROA'),
+    roe: annualize(pct(latest, 'ROE_AVG'), periodMonths),
+    roa: annualize(pct(latest, 'ROA'), periodMonths),
     debtAsset: pct(latest, 'DEBT_ASSET_RATIO'),
     currentRatio: rowNum(latest, 'CURRENT_RATIO'),
     quickRatio: rowNum(latest, 'SPEED_RATIO'),
@@ -611,7 +669,74 @@ function mapFinancials(kind: MarketKind, rows: Record<string, unknown>[]): Finan
   }
 }
 
+function usReportName(row: Record<string, unknown>, months: number | null): string | null {
+  const type = str(row.REPORT_TYPE)
+  const fy = type ? /^(\d{4})/.exec(type)?.[1] : null
+  if (!fy) return reportLabel(row)
+  const tail = months === 12 ? '年报' : months === 9 ? '前三季度' : months === 6 ? '上半年' : '一季度'
+  return `${fy}财年${tail}`
+}
+
+const MONTHS: Record<string, number> = {
+  Jan: 1,
+  Feb: 2,
+  Mar: 3,
+  Apr: 4,
+  May: 5,
+  Jun: 6,
+  Jul: 7,
+  Aug: 8,
+  Sep: 9,
+  Oct: 10,
+  Nov: 11,
+  Dec: 12,
+}
+
+/** 美股一致预期：Nasdaq（Zacks 汇总）的评级、目标价与年度每股收益预测 */
+async function loadUsForecast(id: Identity): Promise<Forecast | null> {
+  const base = `https://api.nasdaq.com/api/analyst/${encodeURIComponent(id.code)}`
+  const [target, earnings] = await Promise.all([
+    getJson(`${base}/targetprice`, 'https://www.nasdaq.com/').catch(() => null),
+    getJson(`${base}/earnings-forecast`, 'https://www.nasdaq.com/').catch(() => null),
+  ])
+  const overview = asRecord(asRecord(asRecord(target)?.data)?.consensusOverview)
+  const buy = num(overview?.buy)
+  const hold = num(overview?.hold)
+  const sell = num(overview?.sell)
+  const count = (buy ?? 0) + (hold ?? 0) + (sell ?? 0)
+  const positive = (value: number | null) => (value != null && value > 0 ? value : null)
+  const rows = asRecord(asRecord(asRecord(earnings)?.data)?.yearlyForecast)?.rows
+  const years = (Array.isArray(rows) ? rows : [])
+    .map(asRecord)
+    .map((row) => {
+      const match = /^([A-Za-z]{3})\s+(\d{4})$/.exec(String(row?.fiscalEnd ?? '').trim())
+      if (!match) return null
+      const month = MONTHS[match[1]] ?? 12
+      const fy = Number(match[2])
+      // 财年在上半年结束（如英伟达 1 月）时，大部分月份落在前一个自然年
+      const year = month <= 6 ? fy - 1 : fy
+      const label = month === 12 ? `${fy}` : `财年截至 ${fy}-${String(month).padStart(2, '0')}`
+      return { year: String(year), mark: 'E', eps: num(row?.consensusEPSForecast), label }
+    })
+    .filter((item): item is NonNullable<typeof item> => !!item)
+  if (!count && !years.length && positive(num(overview?.priceTarget)) == null) return null
+  return {
+    orgCount: count || null,
+    buy: count ? buy : null,
+    overweight: null,
+    neutral: count ? hold : null,
+    reduce: null,
+    sell: count ? sell : null,
+    targetLow: positive(num(overview?.lowPriceTarget)),
+    targetHigh: positive(num(overview?.highPriceTarget)),
+    targetMean: positive(num(overview?.priceTarget)),
+    source: 'Nasdaq（Zacks 汇总），每股收益为调整后口径',
+    years,
+  }
+}
+
 async function loadForecast(id: Identity): Promise<Forecast | null> {
+  if (id.kind === 'US') return loadUsForecast(id)
   if (id.kind !== 'A') return null
   const params = new URLSearchParams({
     reportName: 'RPT_WEB_RESPREDICT',
@@ -623,7 +748,10 @@ async function loadForecast(id: Identity): Promise<Forecast | null> {
     client: 'PC',
   })
   const json = asRecord(
-    await getJson(`https://datacenter.eastmoney.com/securities/api/data/v1/get?${params}`, 'https://data.eastmoney.com/'),
+    await getJson(
+      `https://datacenter.eastmoney.com/securities/api/data/v1/get?${params}`,
+      'https://data.eastmoney.com/',
+    ),
   )
   const result = asRecord(json?.result)
   const rows = result?.data
@@ -646,8 +774,48 @@ async function loadForecast(id: Identity): Promise<Forecast | null> {
     sell: rowNum(row, 'RATING_SELL_NUM'),
     targetLow: rowNum(row, 'DEC_AIMPRICEMIN'),
     targetHigh: rowNum(row, 'DEC_AIMPRICEMAX'),
+    source: '东方财富研报一致预期',
     years,
   }
+}
+
+/** A 股分红方案：只留有现金派息的，预案和已实施都保留 */
+async function loadDividends(id: Identity): Promise<Dividend[]> {
+  if (id.kind !== 'A') return []
+  const params = new URLSearchParams({
+    reportName: 'RPT_SHAREBONUS_DET',
+    columns: 'ALL',
+    filter: `(SECURITY_CODE="${id.code}")`,
+    pageNumber: '1',
+    pageSize: '12',
+    sortTypes: '-1',
+    sortColumns: 'PLAN_NOTICE_DATE',
+    source: 'WEB',
+    client: 'WEB',
+  })
+  const json = asRecord(
+    await getJson(
+      `https://datacenter.eastmoney.com/securities/api/data/v1/get?${params}`,
+      'https://data.eastmoney.com/',
+    ),
+  )
+  const rows = asRecord(json?.result)?.data
+  if (!Array.isArray(rows)) return []
+  return rows
+    .map(asRecord)
+    .map((row): Dividend | null => {
+      const per10 = num(row?.PRETAX_BONUS_RMB)
+      const period = str(row?.REPORT_DATE)?.slice(0, 10)
+      if (!row || per10 == null || per10 <= 0 || !period) return null
+      return {
+        period,
+        perShare: per10 / 10,
+        progress: str(row.ASSIGN_PROGRESS) ?? '',
+        exDate: str(row.EX_DIVIDEND_DATE)?.slice(0, 10) ?? null,
+      }
+    })
+    .filter((item): item is Dividend => !!item)
+    .slice(0, 5)
 }
 
 type SegmentRow = {
@@ -664,6 +832,9 @@ type SegmentRow = {
 
 const SEGMENT_TOTALS = new Set(['合计', '总计', '合并', '抵消', '合并抵消'])
 const SEGMENT_LIMIT = 7
+/** 当期构成最多列多少项，再多的合并成“其他” */
+const DETAIL_LIMIT = 20
+const SUB_PREFIX = /^其中[:：]\s*/
 
 async function datacenterRows(report: string, filter: string, pageSize: number): Promise<Record<string, unknown>[]> {
   const params = new URLSearchParams({
@@ -678,7 +849,10 @@ async function datacenterRows(report: string, filter: string, pageSize: number):
     client: 'PC',
   })
   const json = asRecord(
-    await getJson(`https://datacenter.eastmoney.com/securities/api/data/v1/get?${params}`, 'https://data.eastmoney.com/'),
+    await getJson(
+      `https://datacenter.eastmoney.com/securities/api/data/v1/get?${params}`,
+      'https://data.eastmoney.com/',
+    ),
   )
   const rows = asRecord(json?.result)?.data
   if (!Array.isArray(rows)) return []
@@ -755,39 +929,63 @@ async function loadSegmentRows(id: Identity): Promise<SegmentRow[]> {
   return [...map(products, 'product'), ...map(regions, 'region')]
 }
 
-function toGroup(rows: SegmentRow[]): SegmentGroup | null {
+function toGroup(rows: SegmentRow[], limit = SEGMENT_LIMIT, withSubs = false): SegmentGroup | null {
   const usable = rows.filter(
-    (row) => !SEGMENT_TOTALS.has(row.name) && ((row.revenue != null && row.revenue > 0) || (row.revenue == null && (row.ratio ?? 0) > 0)),
+    (row) =>
+      !SEGMENT_TOTALS.has(row.name) &&
+      ((row.revenue != null && row.revenue > 0) || (row.revenue == null && (row.ratio ?? 0) > 0)),
   )
-  if (!usable.length) return null
-  const allRevenue = usable.every((row) => row.revenue != null)
-  const total = allRevenue ? usable.reduce((sum, row) => sum + (row.revenue ?? 0), 0) : 0
-  let items: Segment[] = usable
-    .map((row) => ({
-      name: row.name,
-      revenue: row.revenue,
-      ratio: allRevenue && total > 0 ? (row.revenue ?? 0) / total : (row.ratio ?? 0),
-      margin: row.margin,
-    }))
-    .sort((a, b) => b.ratio - a.ratio)
-  if (items.length > SEGMENT_LIMIT) {
-    const kept = items.slice(0, SEGMENT_LIMIT - 1)
-    const rest = items.slice(SEGMENT_LIMIT - 1)
+  // “其中：XX-YY”是上一级的明细，不能和上一级一起加总
+  const top = usable.filter((row) => !SUB_PREFIX.test(row.name))
+  if (!top.length) return null
+  const allRevenue = top.every((row) => row.revenue != null)
+  const total = allRevenue ? top.reduce((sum, row) => sum + (row.revenue ?? 0), 0) : 0
+  const toItem = (row: SegmentRow, name = row.name): Segment => ({
+    name,
+    revenue: row.revenue,
+    ratio: allRevenue && total > 0 ? (row.revenue ?? 0) / total : (row.ratio ?? 0),
+    margin: row.margin,
+  })
+  let items: Segment[] = top.map((row) => toItem(row)).sort((a, b) => b.ratio - a.ratio)
+  if (items.length > limit) {
+    const kept = items.slice(0, limit - 1)
+    const rest = items.slice(limit - 1)
     kept.push({
       name: '其他',
-      revenue: rest.every((item) => item.revenue != null) ? rest.reduce((sum, item) => sum + (item.revenue ?? 0), 0) : null,
+      revenue: rest.every((item) => item.revenue != null)
+        ? rest.reduce((sum, item) => sum + (item.revenue ?? 0), 0)
+        : null,
       ratio: rest.reduce((sum, item) => sum + item.ratio, 0),
       margin: null,
     })
     items = kept
   }
-  return { period: rows[0].period, items }
+  if (withSubs) {
+    // 明细挂到所属的上一级下面，名字去掉“其中：上一级-”前缀
+    items = items.flatMap((parent) => {
+      const children = usable
+        .filter((row) => SUB_PREFIX.test(row.name))
+        .map((row) => ({ row, name: row.name.replace(SUB_PREFIX, '') }))
+        .filter(({ name }) => name.startsWith(parent.name) && name.length > parent.name.length)
+        .map(({ row, name }) => ({
+          ...toItem(row, name.slice(parent.name.length).replace(/^[-—－:：、]/, '')),
+          sub: true,
+        }))
+        .sort((a, b) => b.ratio - a.ratio)
+      return [parent, ...children]
+    })
+  }
+  return { period: rows[0].period, date: rows[0].date, items }
 }
 
-function latestGroup(rows: SegmentRow[]): SegmentGroup | null {
+function latestGroup(rows: SegmentRow[], limit = SEGMENT_LIMIT, withSubs = false): SegmentGroup | null {
   const dates = [...new Set(rows.map((row) => row.date))].sort().reverse()
   for (const date of dates) {
-    const group = toGroup(rows.filter((row) => row.date === date))
+    const group = toGroup(
+      rows.filter((row) => row.date === date),
+      limit,
+      withSubs,
+    )
     if (group && group.items.length >= 1) return group
   }
   return null
@@ -797,8 +995,20 @@ async function loadMix(id: Identity): Promise<BusinessMix | null> {
   const rows = await loadSegmentRows(id)
   const products = rows.filter((row) => row.kind === 'product')
   const regions = rows.filter((row) => row.kind === 'region')
-  const product = latestGroup(products)
-  const region = latestGroup(regions)
+  // 产品和地区尽量取同一期，否则两边合计不同、读者没法对照
+  const dateList = (list: SegmentRow[]) => [...new Set(list.map((row) => row.date))].sort().reverse()
+  const regionDates = new Set(dateList(regions))
+  // 产品一侧永远取最新一期；地区有同期就用同期，没有（常见：地区只在年报披露）就用它自己最新的一期，
+  // 前端看到两边期数不同会分开画，不会连成一张流向图
+  // 当期构成列出全部产品系列（历年结构图仍只取前几项，否则颜色太多）
+  const product = latestGroup(products, DETAIL_LIMIT, true)
+  const region =
+    (product && regionDates.has(product.date)
+      ? toGroup(
+          regions.filter((row) => row.date === product.date),
+          DETAIL_LIMIT,
+        )
+      : null) ?? latestGroup(regions, DETAIL_LIMIT)
   if (!product && !region) return null
 
   let marginPeriod: string | null = null
@@ -818,10 +1028,15 @@ async function loadMix(id: Identity): Promise<BusinessMix | null> {
     }
   }
 
-  const annualDates = [...new Set(products.filter((row) => row.annual).map((row) => row.date))].sort().reverse().slice(0, 5)
+  const annualDates = [...new Set(products.filter((row) => row.annual).map((row) => row.date))]
+    .sort()
+    .reverse()
+    .slice(0, 5)
   const history = annualDates
     .map((date) => toGroup(products.filter((row) => row.date === date)))
     .filter((group): group is SegmentGroup => !!group)
+    // 历年结构图里不到 0.5% 的项目只是噪音
+    .map((group) => ({ ...group, items: group.items.filter((item) => item.ratio >= 0.005) }))
     .reverse()
   if (history.length < 2) history.length = 0
 
@@ -831,6 +1046,8 @@ async function loadMix(id: Identity): Promise<BusinessMix | null> {
     region,
     history,
     marginPeriod,
+    note: null,
+    internal: null,
   }
 }
 
@@ -850,19 +1067,128 @@ async function settle<T>(label: string, task: Promise<T>): Promise<T | null> {
   }
 }
 
+/** 某个报告期截止日的公司总营收（美股取该日覆盖最长的累计口径）。 */
+function revenueAt(kind: MarketKind, rows: Record<string, unknown>[], date: string): number | null {
+  const day = Date.parse(date)
+  const near = rows.filter((row) => {
+    const d = Date.parse(str(row.REPORT_DATE)?.slice(0, 10) ?? '')
+    // 美股分部和指标表的财季截止日偶尔差几天
+    return Number.isFinite(d) && Math.abs(d - day) <= 10 * 86_400_000
+  })
+  const row = kind === 'US' ? latestUsRow(near) : near[0]
+  if (!row) return null
+  return rowNum(row, kind === 'A' ? 'TOTALOPERATEREVE' : 'OPERATE_INCOME')
+}
+
+/** 粗略汇率（每 1 美元），只用来核对分部合计和总营收是否对得上，不用于展示 */
+const PER_USD: Record<string, number> = { USD: 1, CNY: 7.1, HKD: 7.8 }
+
+function fxFactor(from: string | null, to: string | null): number {
+  if (!from || !to || from === to) return 1
+  const a = PER_USD[from]
+  const b = PER_USD[to]
+  return a && b ? b / a : 1
+}
+
+function segmentTotal(group: SegmentGroup): number | null {
+  const items = group.items.filter((item) => !item.sub)
+  if (!items.every((item) => item.revenue != null)) return null
+  return items.reduce((sum, item) => sum + (item.revenue ?? 0), 0)
+}
+
+/**
+ * 用财报总营收核对营收构成：
+ * - 历年结构里分部合计对不上总营收的年份直接去掉（数据源偶尔只给占比、或混入别的口径）
+ * - 当前构成对不上时给出口径提示（常见于分部之间有内部交易）
+ */
+function checkMix(
+  kind: MarketKind,
+  mix: BusinessMix,
+  rows: Record<string, unknown>[],
+  reportCurrency: string | null,
+): BusinessMix {
+  // 分部币种和报表币种不同（如汇丰分部是美元、指标表折成了人民币）时先换算
+  const fx = fxFactor(mix.currency, reportCurrency)
+  const totalOf = (group: SegmentGroup) => {
+    const total = segmentTotal(group)
+    return total == null ? null : total * fx
+  }
+  const history = mix.history.filter((group) => {
+    const total = totalOf(group)
+    const revenue = revenueAt(kind, rows, group.date)
+    if (total == null) return false
+    if (revenue == null || revenue <= 0) return true
+    const ratio = total / revenue
+    return ratio >= 0.85 && ratio <= 1.2
+  })
+  let note: string | null = null
+  const group = mix.product
+  const total = group ? totalOf(group) : null
+  const revenue = group ? revenueAt(kind, rows, group.date) : null
+  let internal: BusinessMix['internal'] = null
+  let product = group
+  if (group && total != null && revenue != null && revenue > 0) {
+    const ratio = total / revenue
+    if (ratio > 1.1) {
+      // 分部合计含集团内部交易：占比改按合并营收算，并单列抵消额，不再画进流向图
+      const consolidated = revenue / fx
+      internal = { gross: total / fx, revenue: consolidated }
+      product = {
+        ...group,
+        items: group.items.map((item) => ({ ...item, ratio: (item.revenue ?? 0) / consolidated })),
+      }
+      note = `各分部营收加起来比合并营收多 ${Math.round((ratio - 1) * 100)}%，多出的是分部之间的内部交易（例如给自家业务代工、内部采购），合并报表时会抵消掉。下面列出各分部披露的营收（含内部交易），并单列抵消额。`
+    } else if (ratio < 0.8) {
+      note = `列出的分部只覆盖公司同期总营收的 ${Math.round(ratio * 100)}%，其余是未单独披露的业务。`
+    }
+  }
+  return { ...mix, product, history: history.length >= 2 ? history : [], note, internal }
+}
+
+/**
+ * 港股主要指标表的 CURRENCY 字段不可信（腾讯的人民币数字也标 HKD）。
+ * 实测：用人民币、港元出报表的公司，表里是原币；用美元出报表的（如汇丰）被折成了人民币。
+ * 所以以分部表的币种为准，美元公司再用两表的比值判断折成了什么。
+ */
+function hkReportCurrency(mix: BusinessMix | null, rows: Record<string, unknown>[]): string | null {
+  const segCurrency = mix?.currency
+  if (!segCurrency) return null
+  if (segCurrency !== 'USD') return segCurrency
+  const group = mix?.product ?? mix?.region
+  const total = group ? segmentTotal(group) : null
+  const revenue = group ? revenueAt('HK', rows, group.date) : null
+  if (!total || !revenue) return null
+  const ratio = revenue / total
+  const candidates: [string, number][] = [
+    ['USD', 1],
+    ['CNY', 7.1],
+    ['HKD', 7.8],
+  ]
+  const [best, rate] = candidates.reduce((a, b) =>
+    Math.abs(Math.log(ratio / a[1])) <= Math.abs(Math.log(ratio / b[1])) ? a : b,
+  )
+  return Math.abs(Math.log(ratio / rate)) < 0.1 ? best : null
+}
+
 export async function loadCompany(secid: string): Promise<Company> {
   const id = parseSecid(secid)
   if (!id) throw new Error('代码格式不正确')
   return cached(`company:${id.secid}`, 45_000, async () => {
-    const [quote, profile, rows, forecast, mix, bars] = await Promise.all([
+    const [quote, profile, rows, forecast, mix, bars, dividends, products] = await Promise.all([
       settle('quote', loadQuote(id)),
       settle('profile', loadProfile(id)),
       settle('financials', loadFinancialRows(id)),
       settle('forecast', loadForecast(id)),
       settle('mix', loadMix(id)),
       settle('bars', loadBars(id.secid, '1y')),
+      settle('dividends', loadDividends(id)),
+      id.kind === 'A' ? settle('products', loadProducts(id.code)) : Promise.resolve(null),
     ])
     const financials = rows ? mapFinancials(id.kind, rows) : null
+    if (financials && id.kind === 'HK' && rows) {
+      financials.reportCurrency = hkReportCurrency(mix, rows) ?? financials.reportCurrency
+    }
+    const checkedMix = mix && rows ? checkMix(id.kind, mix, rows, financials?.reportCurrency ?? null) : mix
     const series = bars ?? []
     const last = series[series.length - 1]
     const price = pick(quote?.price, last?.close)
@@ -915,6 +1241,7 @@ export async function loadCompany(secid: string): Promise<Company> {
       week52High: weekHigh,
       week52Low: weekLow,
       reportName: financials?.reportName ?? null,
+      periodMonths: financials?.periodMonths ?? null,
       revenue: financials?.revenue ?? null,
       profit: financials?.profit ?? null,
       revenueGrowth: financials?.revenueGrowth ?? null,
@@ -930,7 +1257,9 @@ export async function loadCompany(secid: string): Promise<Company> {
       cash: financials?.cash ?? null,
       annual: financials?.annual ?? [],
       forecast,
-      mix,
+      dividends: dividends ?? [],
+      products: products ?? null,
+      mix: checkedMix,
       bars: series,
     }
   })
@@ -959,7 +1288,8 @@ export async function searchCompanies(query: string): Promise<SearchHit[]> {
       const smallType = num(row.smallType)
       if (!code || !name || market == null || !typeName) continue
       if (smallType === 6 || name.endsWith('-R') || name.endsWith('-WR')) continue
-      if (typeName !== '沪A' && typeName !== '深A' && typeName !== '京A' && typeName !== '港股' && typeName !== '美股') continue
+      if (typeName !== '沪A' && typeName !== '深A' && typeName !== '京A' && typeName !== '港股' && typeName !== '美股')
+        continue
       if (!/etf|基金/i.test(q) && /ETF|做多|做空/.test(name)) continue
       const id = parseSecid(`${market}.${code}`)
       if (!id || seen.has(id.secid)) continue
@@ -980,7 +1310,10 @@ export async function searchCompanies(query: string): Promise<SearchHit[]> {
 }
 
 export async function loadQuotes(secids: string[]): Promise<QuoteLite[]> {
-  const ids = secids.map(parseSecid).filter((id): id is Identity => !!id).slice(0, 12)
+  const ids = secids
+    .map(parseSecid)
+    .filter((id): id is Identity => !!id)
+    .slice(0, 12)
   if (!ids.length) return []
   const key = `quotes:${ids.map((id) => id.secid).join(',')}`
   return cached(key, 10_000, async () => {
@@ -997,4 +1330,21 @@ export async function loadQuotes(secids: string[]): Promise<QuoteLite[]> {
       }
     })
   })
+}
+
+export type UsQuote = { name: string | null; marketCap: number | null; pe: number | null; pb: number | null }
+
+/** 批量取美股快照（腾讯行情）：中文名、市值、市盈率。按代码（大写）索引。 */
+export async function loadUsQuotes(codes: string[]): Promise<Map<string, UsQuote>> {
+  const unique = [...new Set(codes.map((code) => code.toUpperCase()))]
+  const result = new Map<string, UsQuote>()
+  for (let i = 0; i < unique.length; i += 40) {
+    const chunk = unique.slice(i, i + 40)
+    const map = await fetchTencent(chunk.map((code) => `us${code}`))
+    for (const code of chunk) {
+      const quote = parseQuote('US', map.get(`us${code}`), 'USD')
+      if (quote) result.set(code, { name: quote.name, marketCap: quote.marketCap, pe: quote.pe, pb: quote.pb })
+    }
+  }
+  return result
 }

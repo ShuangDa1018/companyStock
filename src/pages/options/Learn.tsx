@@ -6,7 +6,7 @@ import { optionsPath } from '../../lib/markets'
 import { OPTION_SECTIONS } from '../../lib/options'
 
 /** 这些概念在期权链上有对应的列，可以直接去看真实数据 */
-const LIVE_VIEW: Record<string, 'quote' | 'greeks'> = {
+const LIVE_VIEW: Record<string, 'quote' | 'greeks' | 'gex'> = {
   'call-put': 'quote',
   strike: 'quote',
   premium: 'quote',
@@ -16,6 +16,7 @@ const LIVE_VIEW: Record<string, 'quote' | 'greeks'> = {
   gamma: 'greeks',
   theta: 'greeks',
   vega: 'greeks',
+  'gamma-exposure': 'gex',
 }
 
 /** 「相关」按钮的文字：有符号的带上符号，如「Δ Delta」 */
@@ -28,7 +29,7 @@ const TOTAL = TITLES.size
 
 /** 期权知识库：左侧吸顶目录（文档站式），右侧按栏目分组的手风琴。 */
 export default function OptionsPage() {
-  useDocumentTitle('期权概念手册')
+  useDocumentTitle('期权学堂')
   const [params, setParams] = useSearchParams()
   const focus = params.get('c')
   const [open, setOpen] = useState<Set<string>>(() => new Set(focus ? [focus] : []))
@@ -63,7 +64,7 @@ export default function OptionsPage() {
     })
 
   return (
-    <div className="grid gap-10 py-8 lg:grid-cols-[220px_minmax(0,1fr)]">
+    <div className="grid gap-10 py-4 lg:grid-cols-[220px_minmax(0,1fr)]">
       <aside className="hidden lg:block">
         <nav aria-label="期权栏目目录" className="sticky top-[calc(var(--header-h)+32px)]">
           <p className="m-0 mb-3 text-xs font-medium tracking-wider text-muted">目录</p>
@@ -90,7 +91,7 @@ export default function OptionsPage() {
       </aside>
 
       <article className="min-w-0 max-w-3xl">
-        <h1 className="m-0 text-3xl font-semibold tracking-tight sm:text-4xl">期权概念手册</h1>
+        <h1 className="m-0 text-3xl font-semibold tracking-tight sm:text-4xl">期权学堂</h1>
         <p className="mt-3 text-base text-muted">
           把合约、定价和希腊字母拆开讲清楚。先建立共同语言，再谈策略。当前 {OPTION_SECTIONS.length} 组 · {TOTAL}{' '}
           条概念，点条目展开，也可以从“相关”跳转。
@@ -160,7 +161,7 @@ export default function OptionsPage() {
                         ))}
                         {LIVE_VIEW[concept.id] ? (
                           <Link
-                            to={optionsPath.chain('AAPL', LIVE_VIEW[concept.id] === 'greeks' ? 'greeks' : undefined)}
+                            to={optionsPath.chain('AAPL', LIVE_VIEW[concept.id] === 'quote' ? undefined : (LIVE_VIEW[concept.id] as 'greeks' | 'gex'))}
                             className="inline-block text-sm text-link no-underline hover:underline"
                           >
                             在 AAPL 期权链里看真实数据 →

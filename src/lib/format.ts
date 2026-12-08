@@ -27,6 +27,16 @@ export function formatPct(value: number | null, signed = false, digits = 1): str
   return `${sign}${n.toFixed(digits)}%`
 }
 
+/**
+ * 同比增速。基数接近零或由亏转盈时，百分比会大到失去意义（如 -3631%），超过 ±500% 只写方向。
+ */
+export function formatYoY(value: number | null, digits = 1): string {
+  if (value == null || !Number.isFinite(value)) return '—'
+  if (value >= 5) return '超 +500%'
+  if (value <= -5) return '超 -500%'
+  return formatPct(value, true, digits)
+}
+
 export function formatMultiple(value: number | null, digits = 1): string {
   if (value == null || !Number.isFinite(value)) return '—'
   if (value < 0) return '亏损'
@@ -44,6 +54,11 @@ export function formatMoney(value: number | null, currency: string | null): stri
   else body = abs.toFixed(0)
   const unit = currencyName(currency)
   return unit ? `${sign}${body} ${unit}` : `${sign}${body}`
+}
+
+/** 不带币种的金额，用在同一币种的列表、图表里。 */
+export function formatAmount(value: number | null): string {
+  return formatMoney(value, null)
 }
 
 export function formatShares(value: number | null): string {

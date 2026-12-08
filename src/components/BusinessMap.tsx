@@ -82,15 +82,7 @@ function stack(items: Segment[], top: number, height: number, gap: number, min: 
   })
 }
 
-function band(
-  ctx: CanvasRenderingContext2D,
-  x0: number,
-  a0: number,
-  a1: number,
-  x1: number,
-  b0: number,
-  b1: number,
-) {
+function band(ctx: CanvasRenderingContext2D, x0: number, a0: number, a1: number, x1: number, b0: number, b1: number) {
   const mid = (x0 + x1) / 2
   ctx.beginPath()
   ctx.moveTo(x0, a0)
@@ -183,10 +175,12 @@ export function BusinessMap({ mix, companyName }: { mix: BusinessMix; companyNam
     const narrow = width < 560
     const hits: Hit[] = []
 
+    // 产品和地区都不画流向时（期数不同或含内部交易，由外面画条形），只画历年结构
+    const hasFlow = !!(product || region)
     const rows = Math.max(product?.items.length ?? 0, region?.items.length ?? 0)
     const flowTop = 46
     const flowHeight = Math.max(200, Math.min(400, rows * 46))
-    const historyTop = flowTop + flowHeight + 46
+    const historyTop = hasFlow ? flowTop + flowHeight + 46 : 14
     const historyRow = 26
     const historyGap = 12
     const legendNames = [...new Set(mix.history.flatMap((group) => group.items.map((item) => item.name)))]
@@ -222,7 +216,8 @@ export function BusinessMap({ mix, companyName }: { mix: BusinessMix; companyNam
     const coreW = 22
     const productX = product ? labelWidth : 0
     const regionX = region ? width - labelWidth - barW : width
-    const coreX = product && region ? Math.round(width / 2 - coreW / 2) : product ? width - labelWidth - coreW : labelWidth
+    const coreX =
+      product && region ? Math.round(width / 2 - coreW / 2) : product ? width - labelWidth - coreW : labelWidth
 
     ctx.textBaseline = 'alphabetic'
     ctx.font = `11px ${palette.mono}`
@@ -235,16 +230,18 @@ export function BusinessMap({ mix, companyName }: { mix: BusinessMix; companyNam
       ctx.textAlign = 'left'
       ctx.fillText(fit(ctx, `按地区 · ${region.period}`, labelWidth + barW), regionX, 18)
     }
-    ctx.textAlign = 'center'
-    ctx.font = `600 14px ${palette.sans}`
-    ctx.fillStyle = palette.ink
-    ctx.fillText(fit(ctx, companyName, narrow ? 120 : 200), coreX + coreW / 2, 18)
-    ctx.font = `11px ${palette.mono}`
-    ctx.fillStyle = palette.muted
-    ctx.fillText('营收', coreX + coreW / 2, 34)
+    if (hasFlow) {
+      ctx.textAlign = 'center'
+      ctx.font = `600 14px ${palette.sans}`
+      ctx.fillStyle = palette.ink
+      ctx.fillText(fit(ctx, companyName, narrow ? 120 : 200), coreX + coreW / 2, 18)
+      ctx.font = `11px ${palette.mono}`
+      ctx.fillStyle = palette.muted
+      ctx.fillText('营收', coreX + coreW / 2, 34)
 
-    ctx.fillStyle = palette.ink
-    ctx.fillRect(coreX, flowTop, coreW, flowHeight)
+      ctx.fillStyle = palette.ink
+      ctx.fillRect(coreX, flowTop, coreW, flowHeight)
+    }
 
     const drawSide = (group: SegmentGroup, side: 'product' | 'region') => {
       const isProduct = side === 'product'
@@ -271,18 +268,42 @@ export function BusinessMap({ mix, companyName }: { mix: BusinessMix; companyNam
         const share = formatPct(item.ratio)
         const money = item.revenue != null && !narrow ? ` · ${formatMoney(item.revenue, null)}` : ''
         const margin =
-          item.margin == null ? '' : narrow ? ` 毛利${formatPct(item.margin, false, 0)}` : ` · 毛利 ${formatPct(item.margin, false, 0)}`
+          item.margin == null
+            ? ''
+            : narrow
+              ? ` 毛利${formatPct(item.margin, false, 0)}`
+              : ` · 毛利 ${formatPct(item.margin, false, 0)}`
         labels.push({
           want: slot.y + slot.h / 2,
           anchor: slot.y + slot.h / 2,
           color,
           lines: slot.h >= 28 || !narrow ? [item.name, `${share}${money}${margin}`] : [`${share} ${item.name}`],
         })
-        const text = describe(item, mix.currency, isProduct && item.margin != null ? mix.marginPeriod : null, group.period)
-        hits.push({ key, x: barX - (isProduct ? labelWidth : 0), y: slot.y, w: labelWidth + barW, h: Math.max(slot.h, 16), text })
+        const text = describe(
+          item,
+          mix.currency,
+          isProduct && item.margin != null ? mix.marginPeriod : null,
+          group.period,
+        )
+        hits.push({
+          key,
+          x: barX - (isProduct ? labelWidth : 0),
+          y: slot.y,
+          w: labelWidth + barW,
+          h: Math.max(slot.h, 16),
+          text,
+        })
       })
       const tops = placeLabels(labels, flowTop - 4, flowTop + flowHeight + 6)
-      drawLabels(ctx, labels, tops, isProduct ? barX - 10 : barX + barW + 10, isProduct ? 'right' : 'left', labelWidth - 14, palette)
+      drawLabels(
+        ctx,
+        labels,
+        tops,
+        isProduct ? barX - 10 : barX + barW + 10,
+        isProduct ? 'right' : 'left',
+        labelWidth - 14,
+        palette,
+      )
       labels.forEach((label, index) => {
         const item = group.items[index]
         const key = `${side}:${item.name}`
@@ -328,7 +349,8 @@ export function BusinessMap({ mix, companyName }: { mix: BusinessMix; companyNam
           const w = (barWidth * item.ratio) / total
           const color = colors.get(item.name) ?? FALLBACK_COLOR
           const key = `history:${group.period}:${item.name}`
-          ctx.fillStyle = active && active.key !== key && !active.key.endsWith(`:${item.name}`) ? withAlpha(color, 0.35) : color
+          ctx.fillStyle =
+            active && active.key !== key && !active.key.endsWith(`:${item.name}`) ? withAlpha(color, 0.35) : color
           ctx.fillRect(x, y, Math.max(w - 1, 0.5), historyRow)
           if (w > 44) {
             ctx.fillStyle = palette.sheet
@@ -340,8 +362,7 @@ export function BusinessMap({ mix, companyName }: { mix: BusinessMix; companyNam
           x += w
         }
       })
-      const legendTop =
-        historyTop + 16 + mix.history.length * (historyRow + historyGap) - historyGap + 14
+      const legendTop = historyTop + 16 + mix.history.length * (historyRow + historyGap) - historyGap + 14
       ctx.textAlign = 'left'
       ctx.textBaseline = 'middle'
       ctx.font = `12px ${palette.sans}`
@@ -361,14 +382,14 @@ export function BusinessMap({ mix, companyName }: { mix: BusinessMix; companyNam
     const rect = event.currentTarget.getBoundingClientRect()
     const x = event.clientX - rect.left
     const y = event.clientY - rect.top
-    const hit = hitsRef.current.find((item) => x >= item.x && x <= item.x + item.w && y >= item.y && y <= item.y + item.h)
+    const hit = hitsRef.current.find(
+      (item) => x >= item.x && x <= item.x + item.w && y >= item.y && y <= item.y + item.h,
+    )
     setActive((current) => (current?.key === hit?.key ? current : (hit ?? null)))
   }
 
   const lead = mix.product?.items[0] ?? mix.region?.items[0]
-  const summary = lead
-    ? `营收占比最大的是${lead.name}（${formatPct(lead.ratio)}）。`
-    : ''
+  const summary = lead ? `营收占比最大的是${lead.name}（${formatPct(lead.ratio)}）。` : ''
 
   return (
     <figure className="m-0 mb-2" ref={wrapRef}>

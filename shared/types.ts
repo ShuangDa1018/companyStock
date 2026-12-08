@@ -18,6 +18,8 @@ export type ForecastYear = {
   year: string
   mark: string
   eps: number | null
+  /** 展示用的财年说明（美股财年不一定按自然年结束） */
+  label?: string
 }
 
 export type Forecast = {
@@ -29,7 +31,21 @@ export type Forecast = {
   sell: number | null
   targetLow: number | null
   targetHigh: number | null
+  /** 目标价均值；没有时用区间中值 */
+  targetMean?: number | null
+  /** 数据来源与口径说明 */
+  source?: string
   years: ForecastYear[]
+}
+
+/** 一次分红方案（A 股） */
+export type Dividend = {
+  /** 对应的报告期 YYYY-MM-DD */
+  period: string
+  /** 每股派现（税前，元） */
+  perShare: number
+  progress: string
+  exDate: string | null
 }
 
 export type Segment = {
@@ -37,10 +53,14 @@ export type Segment = {
   revenue: number | null
   ratio: number
   margin: number | null
+  /** 上一项的明细（“其中”），不参与加总 */
+  sub?: boolean
 }
 
 export type SegmentGroup = {
   period: string
+  /** 报告期截止日 YYYY-MM-DD */
+  date: string
   items: Segment[]
 }
 
@@ -50,6 +70,26 @@ export type BusinessMix = {
   region: SegmentGroup | null
   history: SegmentGroup[]
   marginPeriod: string | null
+  /** 口径提示，如分部合计含内部交易、高于公司总营收 */
+  note: string | null
+  /**
+   * 分部合计明显高于合并营收（含集团内部交易）时的两个合计，币种同 currency。
+   * 此时 product 的 ratio 是“占合并营收”，加起来会超过 100%，不能画成流向图。
+   */
+  internal: { gross: number; revenue: number } | null
+}
+
+export type ProductMetric = { name: string; value: string; period: string }
+
+/** A 股：公司披露的主营产品和经营数据（同花顺 F10） */
+export type ProductInfo = {
+  business: string | null
+  /** 产品类型原文（名称里可能自带“、”，不拆） */
+  types: string | null
+  names: string[]
+  /** 产量、销量、产能、市占率等，每项取最新一期 */
+  metrics: ProductMetric[]
+  url: string
 }
 
 export type Company = {
@@ -91,6 +131,8 @@ export type Company = {
   week52High: number | null
   week52Low: number | null
   reportName: string | null
+  /** 最新报告覆盖的月数；收益率（ROE/ROA）已按它年化 */
+  periodMonths: number | null
   revenue: number | null
   profit: number | null
   revenueGrowth: number | null
@@ -106,7 +148,11 @@ export type Company = {
   cash: number | null
   annual: YearPoint[]
   forecast: Forecast | null
+  /** 最近几次分红，新的在前；港美股为空 */
+  dividends: Dividend[]
   mix: BusinessMix | null
+  /** 仅 A 股 */
+  products: ProductInfo | null
   bars: Bar[]
 }
 
@@ -167,4 +213,50 @@ export type OptionChain = {
   expiries: OptionExpiry[]
   /** 推算希腊字母用的无风险利率 */
   rate: number
+}
+
+/** 同行里的一家公司。HK/US 数据源只给市值、市盈率、市净率，其余为 null */
+export type Peer = {
+  secid: string
+  code: string
+  name: string
+  /** 是否是当前查看的公司 */
+  self: boolean
+  marketCap: number | null
+  /** 滚动市盈率（TTM），亏损为负 */
+  pe: number | null
+  pb: number | null
+  /** 最新报告期营收（A 股为年初至今累计） */
+  revenue: number | null
+  revenueGrowth: number | null
+  netMargin: number | null
+  /** 已按报告期年化 */
+  roe: number | null
+}
+
+export type InsightPoint = { title: string; text: string }
+
+/** 公司画像：做什么、靠什么、和谁比。各字段缺失时为 null / 空数组 */
+export type Insight = {
+  /** 一句话主营（A 股来自公司披露的主营业务要点） */
+  headline: string | null
+  /** 主营业务与经营模式说明 */
+  summary: string | null
+  /** 行业背景 */
+  industryNote: InsightPoint | null
+  /** 核心竞争力 */
+  strengths: InsightPoint[]
+  /** 概念、题材标签（已去掉指数成分、资金流向之类的泛标签） */
+  tags: string[]
+  /** 同行口径：所属行业板块 */
+  /** source：同行口径出处，页面上注明 */
+  board: { code: string; name: string; broad: boolean; source: string } | null
+  /** 同行（含自己），按市值从大到小，最多 PEER_LIMIT 家 */
+  peers: Peer[]
+  /** 板块里的公司总数（含自己） */
+  peerTotal: number | null
+  /** 市值在板块里的名次，1 起；算不出为 null */
+  rank: number | null
+  /** 同行数据带哪些字段 */
+  fields: { growth: boolean; margin: boolean; roe: boolean; revenue: boolean }
 }

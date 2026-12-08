@@ -7,8 +7,9 @@ import { useDocumentTitle } from '../../hooks/misc'
 import { useApi } from '../../hooks/useApi'
 import { api } from '../../lib/api'
 import { optionsPath, usMarketOpen } from '../../lib/markets'
+import { GammaWall } from './GammaWall'
 
-type View = 'quote' | 'greeks'
+type View = 'quote' | 'greeks' | 'gex'
 
 type Column = {
   key: string
@@ -24,7 +25,7 @@ const signed = (value: number | null) => (value == null ? '—' : `${value > 0 ?
 const count = (value: number | null) => (value == null ? '—' : value.toLocaleString('en-US'))
 const pct = (value: number | null) => (value == null ? '—' : `${(value * 100).toFixed(1)}%`)
 
-const COLUMNS: Record<View, Column[]> = {
+const COLUMNS: Record<'quote' | 'greeks', Column[]> = {
   quote: [
     { key: 'last', zh: '最新', en: 'Last', concept: 'premium', get: (q) => fixed(2)(q.last) },
     { key: 'change', zh: '涨跌', en: 'Chg', get: (q) => signed(q.change) },
@@ -85,7 +86,7 @@ export default function OptionChainPage() {
   const expiry = data?.expiries.find((item) => item.date === params.get('e')) ?? data?.expiries[0]
 
   return (
-    <div className="py-6 sm:py-8">
+    <div className="py-4 sm:py-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <div className="flex items-baseline gap-3">
@@ -143,10 +144,11 @@ export default function OptionChainPage() {
             <ChainView
               expiry={expiry}
               spot={data.underlying}
-              view={params.get('v') === 'greeks' ? 'greeks' : 'quote'}
+              chain={data}
+              view={params.get('v') === 'greeks' || params.get('v') === 'gex' ? (params.get('v') as View) : 'quote'}
               onView={(view) => {
                 const next = new URLSearchParams(params)
-                if (view === 'greeks') next.set('v', view)
+                if (view !== 'quote') next.set('v', view)
                 else next.delete('v')
                 setParams(next, { replace: true })
               }}
@@ -251,9 +253,21 @@ function avg(a: number | null, b: number | null): number | null {
 
 const NEAR = 10
 
-function ChainView({ expiry, spot, view, onView }: { expiry: OptionExpiry; spot: number; view: View; onView: (view: View) => void }) {
+function ChainView({
+  chain,
+  expiry,
+  spot,
+  view,
+  onView,
+}: {
+  chain: OptionChain
+  expiry: OptionExpiry
+  spot: number
+  view: View
+  onView: (view: View) => void
+}) {
   const [all, setAll] = useState(false)
-  const columns = COLUMNS[view]
+  const columns = COLUMNS[view === 'gex' ? 'quote' : view]
 
   // 现价落在哪两档之间：前面的行认购是实值，后面的行认沽是实值
   const split = expiry.rows.findIndex((row) => row.strike > spot)
@@ -296,10 +310,14 @@ function ChainView({ expiry, spot, view, onView }: { expiry: OptionExpiry; spot:
                 希腊字母 Greeks
                 <Tabs.Indicator />
               </Tabs.Tab>
+              <Tabs.Tab id="gex" className="px-3 text-xs whitespace-nowrap">
+                Gamma 墙 GEX
+                <Tabs.Indicator />
+              </Tabs.Tab>
             </Tabs.List>
           </Tabs.ListContainer>
         </Tabs>
-        <div className="flex items-center gap-3 text-xs text-muted">
+        <div className={`flex items-center gap-3 text-xs text-muted ${view === 'gex' ? 'hidden' : ''}`}>
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2.5 rounded-sm bg-accent/30" aria-hidden />
             实值 ITM
@@ -312,7 +330,8 @@ function ChainView({ expiry, spot, view, onView }: { expiry: OptionExpiry; spot:
         </div>
       </div>
 
-      <div className="panel mt-3 overflow-x-auto">
+      {view === 'gex' ? <GammaWall chain={chain} expiry={expiry} spot={spot} /> : null}
+      <div className={`panel mt-3 overflow-x-auto ${view === 'gex' ? 'hidden' : ''}`}>
         <table className="num w-full min-w-[760px] border-collapse text-right text-[13px]">
           <thead>
             <tr className="text-xs">
@@ -447,7 +466,7 @@ function LiveStatus({
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [])
-  const left = updatedAt == null ? null : Math.max(0, Math.ceil((updatedAt + REFRESH_MS - now) / 1000))
+  const left = updatedAt == null ? null : Math.min(REFRESH_MS / 1000, Math.max(0, Math.ceil((updatedAt + REFRESH_MS - now) / 1000)))
   const time = updatedAt == null ? '—' : new Date(updatedAt).toLocaleTimeString('zh-CN', { hour12: false })
 
   return (

@@ -209,6 +209,20 @@ export const OPTION_SECTIONS: OptionSection[] = [
         ],
         related: ['delta', 'vega'],
       },
+      {
+        id: 'gamma-exposure',
+        title: 'Gamma 墙',
+        en: 'Gamma Exposure · GEX',
+        summary: '把全市场持仓的 Gamma 按行权价加总，看做市商对冲会在哪些价位集中买卖，进而影响波动。',
+        detail: [
+          '每档 GEX = Gamma × 持仓量（OI）× 100 股 × 现价² × 1%，含义是标的每变动 1%，做市商为维持 Delta 中性需要买卖的金额。',
+          '常见假设：客户净买认沽、净卖认购，做市商因此在认购端是正 Gamma（Long Gamma）、认沽端是负 Gamma（Short Gamma）。真实方向公开数据看不到，所以这只是近似。',
+          '认购墙（Call Wall）是认购 Gamma 最集中的行权价，常被视作上方阻力；认沽墙（Put Wall）是认沽 Gamma 最集中处，常被视作下方支撑。',
+          '翻转点（Zero Gamma / Gamma Flip）：现价在其上方时净 Gamma 为正，做市商高抛低吸、压低波动；跌破后净 Gamma 转负，对冲方向变成追涨杀跌，波动容易放大。',
+          '持仓量每天盘后才更新；临近到期、尤其是大型月度到期日前后，Gamma 墙的影响最明显，到期后会突然消失。',
+        ],
+        related: ['gamma', 'delta'],
+      },
     ],
   },
   {

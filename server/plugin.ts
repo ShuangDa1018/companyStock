@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Connect, Plugin } from 'vite'
 import { loadBars, loadCompany, loadQuotes, normalizeRange, parseSecid, searchCompanies } from './data'
+import { loadInsight } from './insight'
 import { loadOptionChain, normalizeMonth, normalizeSymbol } from './options'
 
 /** 参数不合法时抛出，返回 400 而不是 502。 */
@@ -26,7 +27,10 @@ const ROUTES: Record<string, Route> = {
   '/api/quotes': {
     maxAge: 10,
     handle: async (params) => {
-      const secids = (params.get('secids') ?? '').split(',').map((item) => item.trim()).filter(Boolean)
+      const secids = (params.get('secids') ?? '')
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean)
       if (!secids.length) throw new BadRequest('缺少 secids')
       return { quotes: await loadQuotes(secids) }
     },
@@ -40,6 +44,10 @@ const ROUTES: Record<string, Route> = {
   '/api/company': {
     maxAge: 30,
     handle: async (params) => loadCompany(requireSecid(params)),
+  },
+  '/api/insight': {
+    maxAge: 300,
+    handle: async (params) => loadInsight(requireSecid(params)),
   },
   '/api/options': {
     // 前端会定时刷新，不让浏览器缓存

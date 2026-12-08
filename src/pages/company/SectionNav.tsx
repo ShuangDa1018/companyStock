@@ -8,7 +8,7 @@ export function SectionNav({ items }: { items: NavItem[] }) {
   return (
     <nav
       aria-label="本页段落"
-      className="sticky top-[calc(var(--header-h)-1px)] z-30 -mx-4 mt-5 mb-5 border-b border-separator bg-background/85 px-4 backdrop-blur-md"
+      className="sticky top-[calc(var(--header-h)-1px)] z-30 mt-5 mb-5 border-b border-separator bg-background/85 backdrop-blur-md"
     >
       <ul className="m-0 flex list-none gap-1 overflow-x-auto p-0 [scrollbar-width:none]">
         {items.map((item) => {

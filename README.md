@@ -21,7 +21,10 @@ npm run preview   # 预览打包结果（/api 同样可用）
 ```
 server/
   plugin.ts            路由表（参数校验 400、缓存头）+ 挂到 Vite
-  data.ts              上游数据源抓取与清洗
+  data.ts              上游数据源抓取与清洗（行情、财报、分部收入、一致预期：A 股东财 / 美股 Nasdaq、A 股分红）
+  products.ts          A 股主营产品与经营数据（同花顺 F10：产量、销量、产能等）
+  insight.ts           公司画像：主营、核心竞争力、题材、同行（/api/insight）
+  usPeers.ts           美股同行：按 Nasdaq 细分行业取（东方财富美股板块太粗）
   options.ts           美股期权链（Nasdaq）+ IV/希腊字母推算
   lib/blackScholes.ts  Black-Scholes 定价、希腊字母、隐含波动率反推
   lib/cache.ts         TTL + 条目上限 + 并发请求合并
@@ -49,12 +52,15 @@ src/
     BusinessMap.tsx    营收构成（canvas）
   pages/
     Home.tsx  Method.tsx  NotFound.tsx
-    options/           期权栏目（OptionsLayout 提供「期权链 / 概念手册」二级导航）
+    options/           期权（一级导航：公司研究 / 期权链 / 期权学堂；评分规则在页脚和评分卡）
       OptionsHome.tsx  /options          搜美股、常用标的、概念入口
-      Chain.tsx        /options/:symbol  T 型期权链（?m 月份 ?e 到期日 ?v=greeks）
-      Learn.tsx        /options/learn    概念手册（?c=delta 定位条目）
+      Chain.tsx        /options/:symbol  T 型期权链（?m 月份 ?e 到期日 ?v=greeks|gex），盘中每 60 秒自动刷新
+      GammaWall.tsx    Gamma 墙：各行权价 GEX、认购墙/认沽墙、翻转点
+      Learn.tsx        /learn            期权学堂（?c=delta 定位条目）
     company/           公司页：CompanyPage 组装，SymbolHeader、SectionNav、
-                       ChartPanel、ScoreCard、KeyStats、sections（各段图表）
+                       ChartPanel、ScoreCard、KeyStats、sections（各段图表）、
+                       Profile（一句话看懂 + 全景图 + 核心竞争力）、
+                       Peers（市值座次、增长×利润定位图、同行表）
 ```
 
 ## 约定

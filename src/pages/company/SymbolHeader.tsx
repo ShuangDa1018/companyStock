@@ -12,7 +12,7 @@ export function SymbolHeader({ company }: { company: Company }) {
   const live = status === '交易中'
 
   return (
-    <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 items-center gap-3">
         <span className="grid size-12 shrink-0 place-items-center rounded-full bg-accent text-lg font-semibold text-accent-foreground">
           {company.name.slice(0, 1)}
@@ -44,28 +44,31 @@ export function SymbolHeader({ company }: { company: Company }) {
         </div>
       </div>
 
-      <div className="shrink-0 sm:text-right">
-        <div className="flex items-baseline gap-2 sm:justify-end">
-          <span className="num text-3xl font-semibold tracking-tight sm:text-4xl">
-            {formatPrice(company.price, company.currency)}
-          </span>
-          <span className="text-xs text-muted">{currencyName(company.currency)}</span>
+      <div className="flex shrink-0 items-center gap-4">
+        <div className="sm:text-right">
+          <div className="flex items-baseline gap-2 sm:justify-end">
+            <span className="num text-3xl font-semibold tracking-tight sm:text-4xl">
+              {formatPrice(company.price, company.currency)}
+            </span>
+            <span className="text-xs text-muted">{currencyName(company.currency)}</span>
+          </div>
+          <div className="mt-1 flex items-center gap-2 text-sm sm:justify-end">
+            <span className={`num ${TREND_TEXT[trend]}`}>
+              {company.change == null ? '—' : `${company.change > 0 ? '+' : ''}${company.change.toFixed(2)}`}
+            </span>
+            <Change value={company.changePercent} />
+            {/* 涨跌和行情时间放一行，右侧高度和左侧名称块对齐 */}
+            <span className="flex items-center gap-1.5 text-xs text-muted">
+              <span className={`size-1.5 rounded-full ${live ? 'bg-success' : 'bg-muted'}`} aria-hidden />
+              {status}
+              {company.quoteTime ? ` · ${company.quoteTime}` : ''}
+            </span>
+          </div>
         </div>
-        <div className="mt-1 flex items-center gap-2 text-sm sm:justify-end">
-          <span className={`num ${TREND_TEXT[trend]}`}>
-            {company.change == null ? '—' : `${company.change > 0 ? '+' : ''}${company.change.toFixed(2)}`}
-          </span>
-          <Change value={company.changePercent} />
-        </div>
-        <p className="m-0 mt-1 flex items-center gap-1.5 text-xs text-muted sm:justify-end">
-          <span className={`size-1.5 rounded-full ${live ? 'bg-success' : 'bg-muted'}`} aria-hidden />
-          {status}
-          {company.quoteTime ? ` · ${company.quoteTime}` : ''}
-        </p>
         {company.kind === 'US' ? (
           <Link
             to={optionsPath.chain(company.code)}
-            className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-foreground no-underline transition-colors hover:border-accent hover:text-accent"
+            className="inline-flex items-center gap-1.5 self-center rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-foreground no-underline transition-colors hover:border-accent hover:text-accent"
           >
             <span className="num text-xs text-accent">Δ</span>
             期权链

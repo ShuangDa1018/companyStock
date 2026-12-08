@@ -1,5 +1,5 @@
 import type { Company } from '../../shared/types'
-import { formatPct, formatPrice } from './format'
+import { formatPct, formatPrice, formatYoY } from './format'
 
 export const FACTORS = [
   {
@@ -7,14 +7,14 @@ export const FACTORS = [
     name: '估值',
     weight: 0.22,
     question: '按现在的盈利，这价格贵不贵？',
-    how: '看市盈率。有下一档一致预期时，会和预期市盈率各看一半。利润增速不低于 8% 时，再用 PEG 修正。市净率只做小幅加减。亏损公司不拿市盈率硬算。',
+    how: '看滚动市盈率（最近四个季度）。有一致预期时，和未来一年的预期市盈率各看一半；下半年起，预期改看下一个财年。利润增速不低于 8% 时用 PEG 修正，增速优先取机构预期的下一年增速，没有时才用最新财报同比（封顶 50%，避免低基数把 PEG 压得过低）。市净率只做小幅加减。最新报告期亏损时不做 PEG 修正，估值分封顶 40。',
   },
   {
     id: 'profit',
     name: '盈利',
     weight: 0.2,
     question: '这门生意赚不赚钱？',
-    how: '看毛利率、净利率、净资产收益率和总资产收益率。收益率高到异常时分数封顶，避免回购和杠杆把分数刷满。',
+    how: '看毛利率、净利率、净资产收益率和总资产收益率。季报、中报里的收益率是累计数，先按月份年化再比较。收益率高到异常时分数封顶，避免回购和杠杆把分数刷满。',
   },
   {
     id: 'growth',
@@ -28,7 +28,7 @@ export const FACTORS = [
     name: '财务',
     weight: 0.16,
     question: '账上扛不扛得住？',
-    how: '看资产负债率、流动比率，以及经营现金流能不能覆盖利润。负债高又缺短期偿债能力时，分数会被压住。',
+    how: '看资产负债率、流动比率，以及经营现金流能不能覆盖利润。负债高又缺短期偿债能力时，分数会被压住。银行、保险、券商的负债本身就是业务，这几项对它们不适用，财务项不参与评分。',
   },
   {
     id: 'entry',
@@ -122,11 +122,39 @@ function peScore(pe: number): number {
   ])
 }
 
+/**
+ * 预期市盈率用哪一年：上半年用当年预期；下半年当年已经过半，
+ * 再用当年预期就和滚动市盈率差不多，所以改看下一年。
+ */
+function forwardYear(company: Company, now = new Date()) {
+  const years = company.forecast?.years.filter((item) => item.mark === 'E' && item.eps != null && item.eps > 0) ?? []
+  if (!years.length) return null
+  const current = now.getFullYear()
+  const minYear = now.getMonth() >= 6 ? current + 1 : current
+  return years.find((item) => Number(item.year) >= minYear) ?? years[years.length - 1]
+}
+
 export function forwardPe(company: Company): { pe: number; year: string } | null {
   const price = company.price
-  const next = company.forecast?.years.find((item) => item.mark === 'E' && item.eps != null && item.eps > 0)
+  const next = forwardYear(company)
   if (price == null || price <= 0 || !next?.eps) return null
   return { pe: price / next.eps, year: next.year }
+}
+
+/** 机构预期的下一年每股收益增速（预期年 → 再下一年）。 */
+function forwardGrowth(company: Company): { growth: number; label: string } | null {
+  const years = company.forecast?.years ?? []
+  const base = forwardYear(company)
+  if (!base?.eps) return null
+  const next = years.find((item) => Number(item.year) === Number(base.year) + 1 && item.eps != null && item.eps > 0)
+  if (!next?.eps) return null
+  return { growth: next.eps / base.eps - 1, label: `${base.year}→${next.year} 年预期每股收益增速` }
+}
+
+const FINANCIAL = /银行|保险|证券|券商|信托|多元金融|资本市场|金融服务|期货/
+
+export function isFinancial(company: Company): boolean {
+  return company.industry != null && FINANCIAL.test(company.industry)
 }
 
 export function priceSpan(company: Company): PriceSpan | null {
@@ -163,9 +191,12 @@ function scoreValuation(company: Company): Factor {
   const bits: string[] = []
   if (trailing != null) bits.push(`市盈率 ${trailing.toFixed(1)} 倍`)
   if (forward != null) bits.push(`${forward.year} 年一致预期对应的市盈率 ${forward.pe.toFixed(1)} 倍`)
-  const growth = company.profitGrowth
-  if (growth != null && growth >= 0.08) {
-    const peg = anchor / (growth * 100)
+  const expected = forwardGrowth(company)
+  const growth = expected ? expected.growth : company.profitGrowth == null ? null : Math.min(company.profitGrowth, 0.5)
+  const pegPe = expected && forward ? forward.pe : anchor
+  // 最新报告期亏损时，估值只靠预期撑着：不给 PEG 加分
+  if (!losing && growth != null && growth >= 0.08) {
+    const peg = pegPe / (growth * 100)
     if (peg > 0 && peg < 6) {
       const pegScore = along(peg, [
         { at: 0.6, score: 92 },
@@ -175,7 +206,9 @@ function scoreValuation(company: Company): Factor {
         { at: 3.5, score: 30 },
       ])
       score = score * 0.65 + pegScore * 0.35
-      bits.push(`PEG ${peg.toFixed(1)}`)
+      bits.push(
+        `PEG ${peg.toFixed(1)}（增速取${expected ? expected.label : '最新财报利润同比'} ${formatPct(growth, true, 0)}）`,
+      )
     }
   }
   if (company.pb != null && company.pb > 0) {
@@ -184,9 +217,17 @@ function scoreValuation(company: Company): Factor {
     else if (company.pb > 10) score -= 8
     bits.push(`市净率 ${company.pb.toFixed(1)} 倍`)
   }
+  if (losing) {
+    score = Math.min(score, 40)
+    bits.push('最新报告期亏损，估值靠盈利恢复的预期支撑，分数封顶 40')
+  }
   score = clamp(score)
   const judgement =
-    score >= 75 ? '以盈利衡量，这个价格不算贵。' : score >= 55 ? '估值中性，谈不上便宜。' : '价格已经把不少增长提前算进去了。'
+    score >= 75
+      ? '以盈利衡量，这个价格不算贵。'
+      : score >= 55
+        ? '估值中性，谈不上便宜。'
+        : '价格已经把不少增长提前算进去了。'
   return { ...base, score: Math.round(score), note: `${bits.join('，')}。${judgement}` }
 }
 
@@ -245,12 +286,16 @@ function scoreProfit(company: Company): Factor {
   }
   const mean = average(parts)
   if (mean == null) return { ...base, score: null, note: '缺少利润率数据，这项不参与评分。' }
+  const scaled =
+    company.periodMonths != null && company.periodMonths < 12 && (company.roe != null || company.roa != null)
+      ? `收益率按${company.reportName ?? '最新报告'}年化。`
+      : ''
   let tail = '盈利能力普通。'
   if (company.roe != null && company.roe > 0.6) {
     tail = '收益率高得不寻常，回购和杠杆会把它抬上去，所以分数到顶后不再加。'
   } else if (mean >= 80) tail = '这门生意本身很能赚钱。'
   else if (mean < 50) tail = '利润率偏薄，或者还在亏损。'
-  return { ...base, score: Math.round(clamp(mean)), note: `${bits.join('，')}。${tail}` }
+  return { ...base, score: Math.round(clamp(mean)), note: `${bits.join('，')}。${scaled}${tail}` }
 }
 
 function scoreGrowth(company: Company): Factor {
@@ -268,22 +313,38 @@ function scoreGrowth(company: Company): Factor {
   const bits: string[] = []
   if (company.revenueGrowth != null) {
     parts.push(along(company.revenueGrowth, curve))
-    bits.push(`营收同比 ${formatPct(company.revenueGrowth, true)}`)
+    bits.push(`营收同比 ${formatYoY(company.revenueGrowth)}`)
   }
   if (company.profitGrowth != null) {
     parts.push(along(company.profitGrowth, curve))
-    bits.push(`利润同比 ${formatPct(company.profitGrowth, true)}`)
+    bits.push(
+      `利润同比 ${formatYoY(company.profitGrowth)}${Math.abs(company.profitGrowth) >= 5 ? '（基数太小，百分比参考意义不大）' : ''}`,
+    )
   }
   const mean = average(parts)
   if (mean == null) return { ...base, score: null, note: '没有同比增速，这项不参与评分。' }
   const tail =
-    mean >= 74 ? '增长还在加速或保持得很好。' : mean >= 55 ? '还在增长，但算不上快。' : mean >= 38 ? '增长几乎停了。' : '增长在倒退。'
+    mean >= 74
+      ? '增长还在加速或保持得很好。'
+      : mean >= 55
+        ? '还在增长，但算不上快。'
+        : mean >= 38
+          ? '增长几乎停了。'
+          : '增长在倒退。'
   const period = company.reportName ? `口径是${company.reportName}。` : ''
   return { ...base, score: Math.round(clamp(mean)), note: `${bits.join('，')}。${period}${tail}` }
 }
 
 function scoreHealth(company: Company): Factor {
   const base = meta('health')
+  if (isFinancial(company)) {
+    const debt = company.debtAsset == null ? '' : `资产负债率 ${formatPct(company.debtAsset)}。`
+    return {
+      ...base,
+      score: null,
+      note: `${debt}金融企业靠负债经营，资产负债率、流动比率和经营现金流的通用标准对它不适用，这项不参与评分。要看资本充足率、不良率和拨备覆盖率。`,
+    }
+  }
   const parts: number[] = []
   const bits: string[] = []
   if (company.debtAsset != null) {
@@ -330,7 +391,12 @@ function scoreHealth(company: Company): Factor {
   const mean = average(parts)
   if (mean == null) return { ...base, score: null, note: '缺少负债和现金流数据，这项不参与评分。' }
   let score = mean
-  if (company.debtAsset != null && company.debtAsset > 0.75 && company.currentRatio != null && company.currentRatio < 1) {
+  if (
+    company.debtAsset != null &&
+    company.debtAsset > 0.75 &&
+    company.currentRatio != null &&
+    company.currentRatio < 1
+  ) {
     score = Math.min(score, 36)
   }
   const tail = score >= 75 ? '资产负债表比较从容。' : score >= 55 ? '财务结构中性。' : '负债或现金转换里有压力。'
@@ -394,7 +460,7 @@ function scoreConsensus(company: Company): Factor {
     forecast.targetHigh != null &&
     forecast.targetHigh >= forecast.targetLow
   ) {
-    const mid = (forecast.targetLow + forecast.targetHigh) / 2
+    const mid = forecast.targetMean ?? (forecast.targetLow + forecast.targetHigh) / 2
     const upside = mid / company.price - 1
     parts.push(
       along(upside, [
@@ -407,7 +473,7 @@ function scoreConsensus(company: Company): Factor {
       ]),
     )
     bits.push(
-      `目标价区间 ${formatPrice(forecast.targetLow, company.currency)} 到 ${formatPrice(forecast.targetHigh, company.currency)}，中值较现价 ${formatPct(upside, true, 0)}`,
+      `目标价区间 ${formatPrice(forecast.targetLow, company.currency)} 到 ${formatPrice(forecast.targetHigh, company.currency)}，${forecast.targetMean != null ? '均值' : '中值'}较现价 ${formatPct(upside, true, 0)}`,
     )
   }
   const mean = average(parts)

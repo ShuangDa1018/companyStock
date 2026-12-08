@@ -45,6 +45,7 @@ const MAX_ENTRIES = 80
 const TTL: [prefix: string, ms: number][] = [
   ['/api/quotes', 15_000],
   ['/api/company', 45_000],
+  ['/api/insight', 300_000],
   ['/api/chart', 60_000],
   ['/api/search', 60_000],
   ['/api/options', 60_000],
@@ -107,6 +108,7 @@ export const api = {
   search: (q: string) => `/api/search?q=${encodeURIComponent(q)}`,
   quotes: (secids: string[]) => `/api/quotes?secids=${secids.map(encodeURIComponent).join(',')}`,
   company: (secid: string) => `/api/company?secid=${encodeURIComponent(secid)}`,
+  insight: (secid: string) => `/api/insight?secid=${encodeURIComponent(secid)}`,
   chart: (secid: string, range: string) =>
     `/api/chart?secid=${encodeURIComponent(secid)}&range=${encodeURIComponent(range)}`,
   options: (symbol: string, month?: string | null) =>

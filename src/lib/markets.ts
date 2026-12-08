@@ -33,8 +33,8 @@ export function usSymbolOf(secid: string): string | null {
 /** 期权相关路由，集中在这里方便改 */
 export const optionsPath = {
   home: '/options',
-  chain: (symbol: string, view?: 'greeks') => `/options/${encodeURIComponent(symbol.toUpperCase())}${view ? `?v=${view}` : ''}`,
-  learn: (concept?: string) => `/options/learn${concept ? `?c=${concept}` : ''}`,
+  chain: (symbol: string, view?: 'greeks' | 'gex') => `/options/${encodeURIComponent(symbol.toUpperCase())}${view ? `?v=${view}` : ''}`,
+  learn: (concept?: string) => `/learn${concept ? `?c=${concept}` : ''}`,
 }
 
 /** 美股常规交易时段（美东 9:30–16:00，周一至周五；不含节假日判断） */

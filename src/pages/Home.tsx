@@ -20,12 +20,12 @@ export function Home() {
 
   return (
     <div className="space-y-14">
-      <section className="relative -mt-6 overflow-hidden border-b border-separator pt-16 pb-14 sm:pt-24 sm:pb-20">
-        {/* 背景光晕 */}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -top-40 left-1/2 h-[480px] w-[900px] -translate-x-1/2 rounded-full bg-accent/15 blur-3xl"
-        />
+      {/* 不在 section 上裁切：搜索下拉框要能伸出首屏，盖住下面的行情条 */}
+      <section className="relative z-20 -mt-6 border-b border-separator pt-16 pb-14 sm:pt-24 sm:pb-20">
+        {/* 背景光晕：单独一层裁切，避免横向溢出 */}
+        <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="absolute -top-40 left-1/2 h-[480px] w-[900px] -translate-x-1/2 rounded-full bg-accent/15 blur-3xl" />
+        </div>
         <div className="relative mx-auto flex max-w-3xl flex-col items-center text-center">
           <p className="m-0 rounded-full border border-border bg-surface px-3 py-1 text-xs text-muted">
             沪深 · 港股 · 美股 &nbsp;/&nbsp; 六项公开指标打分
@@ -122,7 +122,7 @@ export function Home() {
           <p className="m-0 text-lg font-semibold">
             美股期权 <span className="ml-1 text-xs font-normal text-muted">Options</span>
           </p>
-          <p className="m-0 mt-1 text-sm text-muted">查任意美股或 ETF 的期权链：报价、持仓、IV 与希腊字母；看不懂的列，概念手册里都有。</p>
+          <p className="m-0 mt-1 text-sm text-muted">查任意美股或 ETF 的期权链：报价、持仓、IV 与希腊字母；看不懂的列，期权学堂里都有。</p>
         </div>
         <div className="flex shrink-0 gap-2">
           <Link
@@ -135,7 +135,7 @@ export function Home() {
             to={optionsPath.learn()}
             className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground no-underline hover:border-accent"
           >
-            概念手册
+            期权学堂
           </Link>
         </div>
       </section>

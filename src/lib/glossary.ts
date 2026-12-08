@@ -5,7 +5,6 @@
 const TERMS: Record<string, string> = {
   总市值: 'Market Cap',
   市盈率: 'PE',
-  另一口径市盈率: 'PE',
   预期市盈率: 'Forward PE',
   市净率: 'PB',
   每股收益: 'EPS',
@@ -36,7 +35,7 @@ const TERMS: Record<string, string> = {
 
 export function termEn(label: string): string | undefined {
   if (TERMS[label]) return TERMS[label]
-  // 「2026 预期市盈率」这类带年份的标签
-  const tail = label.replace(/^\d{4}\s*/, '')
+  // 「2026 预期市盈率」「净资产收益率（年化）」这类带年份或括注的标签
+  const tail = label.replace(/^\d{4}\s*/, '').replace(/（[^）]*）$/, '')
   return TERMS[tail]
 }
