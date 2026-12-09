@@ -1,4 +1,5 @@
 import { useScrollSpy } from '../../hooks/misc'
+import { t } from '../../lib/i18n'
 
 export type NavItem = { id: string; label: string }
 
@@ -7,7 +8,7 @@ export function SectionNav({ items }: { items: NavItem[] }) {
   const active = useScrollSpy(items.map((item) => item.id))
   return (
     <nav
-      aria-label="本页段落"
+      aria-label={t('company.sectionNav.page')}
       className="sticky top-[calc(var(--header-h)-1px)] z-30 mt-5 mb-5 border-b border-separator bg-background/85 backdrop-blur-md"
     >
       <ul className="m-0 flex list-none gap-1 overflow-x-auto p-0 [scrollbar-width:none]">

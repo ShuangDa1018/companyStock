@@ -1,5 +1,6 @@
 import { Button, Card } from '@heroui/react'
 import { Component, type ReactNode } from 'react'
+import { t } from '../../lib/i18n'
 
 type State = { error: Error | null }
 
@@ -15,11 +16,11 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     return (
       <Card className="mx-auto mt-16 max-w-md">
         <Card.Header>
-          <Card.Title>页面出了点问题</Card.Title>
-          <Card.Description>{this.state.error.message || '渲染失败'}</Card.Description>
+          <Card.Title>{t('layout.errorBoundary.somethingWentWrong')}</Card.Title>
+          <Card.Description>{this.state.error.message || t('layout.errorBoundary.renderFailed')}</Card.Description>
         </Card.Header>
         <Card.Footer>
-          <Button onPress={() => window.location.reload()}>重新加载</Button>
+          <Button onPress={() => window.location.reload()}>{t('layout.errorBoundary.reload')}</Button>
         </Card.Footer>
       </Card>
     )

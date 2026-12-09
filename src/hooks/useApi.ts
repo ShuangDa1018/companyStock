@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchCached, fetchFresh, isAbort, peekCache } from '../lib/api'
+import { t } from '../lib/i18n'
 
 export type ApiState<T> = {
   data: T | undefined
@@ -26,19 +27,19 @@ type Options = {
  * 命中缓存时首帧就有数据，不闪 loading。
  */
 export function useApi<T>(path: string | null, { refreshMs = null }: Options = {}): LiveApiState<T> {
-  const [state, setState] = useState<ApiState<T> & { path: string | null; refreshing: boolean; updatedAt: number | null }>(
-    () => {
-      const cached = path ? peekCache<T>(path) : undefined
-      return {
-        path,
-        data: cached,
-        error: '',
-        loading: path != null && cached === undefined,
-        refreshing: false,
-        updatedAt: cached === undefined ? null : Date.now(),
-      }
-    },
-  )
+  const [state, setState] = useState<
+    ApiState<T> & { path: string | null; refreshing: boolean; updatedAt: number | null }
+  >(() => {
+    const cached = path ? peekCache<T>(path) : undefined
+    return {
+      path,
+      data: cached,
+      error: '',
+      loading: path != null && cached === undefined,
+      refreshing: false,
+      updatedAt: cached === undefined ? null : Date.now(),
+    }
+  })
 
   // path 变化时同步重置，避免渲染出上一个 path 的数据
   if (state.path !== path) {
@@ -64,7 +65,7 @@ export function useApi<T>(path: string | null, { refreshMs = null }: Options = {
           ...prev,
           path,
           data: undefined,
-          error: reason instanceof Error ? reason.message : '加载失败',
+          error: reason instanceof Error ? reason.message : t('useApi.failedLoad'),
           loading: false,
         }))
       })
@@ -78,7 +79,9 @@ export function useApi<T>(path: string | null, { refreshMs = null }: Options = {
     setState((prev) => (prev.path === path ? { ...prev, refreshing: true } : prev))
     fetchFresh<T>(path)
       .then((data) =>
-        setState((prev) => (prev.path === path ? { ...prev, data, error: '', refreshing: false, updatedAt: Date.now() } : prev)),
+        setState((prev) =>
+          prev.path === path ? { ...prev, data, error: '', refreshing: false, updatedAt: Date.now() } : prev,
+        ),
       )
       // 后台刷新失败时保留旧数据，只结束刷新状态
       .catch(() => setState((prev) => (prev.path === path ? { ...prev, refreshing: false } : prev)))

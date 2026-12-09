@@ -1,16 +1,17 @@
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
 import type { Bar } from '../../shared/types'
 import { formatPrice } from '../lib/format'
+import { t } from '../lib/i18n'
 
 export type ChartMode = 'area' | 'candle'
 
 export const RANGES = [
-  { id: '1mo', label: '1月' },
-  { id: '3mo', label: '3月' },
-  { id: '6mo', label: '6月' },
-  { id: '1y', label: '1年' },
-  { id: '2y', label: '2年' },
-  { id: 'max', label: '全部' },
+  { id: '1mo', label: () => t('priceChart.1m') },
+  { id: '3mo', label: () => t('priceChart.3m') },
+  { id: '6mo', label: () => t('priceChart.6m') },
+  { id: '1y', label: () => t('priceChart.1y') },
+  { id: '2y', label: () => t('priceChart.2y') },
+  { id: 'max', label: () => t('priceChart.all') },
 ] as const
 
 type Props = {
@@ -92,7 +93,11 @@ export function PriceChart({ bars, currency, mode, height = 340 }: Props) {
   }, [bars, width, height, mode])
 
   if (bars.length < 2) {
-    return <p className="m-0 py-16 text-center text-sm text-muted">这段时间没有拿到日线。</p>
+    return (
+      <p className="m-0 py-16 text-center text-sm text-muted">
+        {t('priceChart.noDailyDataPeriod')}
+      </p>
+    )
   }
 
   const first = bars[0].close
@@ -119,16 +124,16 @@ export function PriceChart({ bars, currency, mode, height = 340 }: Props) {
       <div className="num mb-2 flex min-h-6 flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
         <span className="text-muted">{bar.date}</span>
         <span>
-          <span className="text-muted">开</span> {axisPrice(bar.open)}
+          <span className="text-muted">{t('priceChart.o')}</span> {axisPrice(bar.open)}
         </span>
         <span>
-          <span className="text-muted">高</span> {axisPrice(bar.high)}
+          <span className="text-muted">{t('priceChart.h')}</span> {axisPrice(bar.high)}
         </span>
         <span>
-          <span className="text-muted">低</span> {axisPrice(bar.low)}
+          <span className="text-muted">{t('priceChart.l')}</span> {axisPrice(bar.low)}
         </span>
         <span>
-          <span className="text-muted">收</span>{' '}
+          <span className="text-muted">{t('priceChart.c')}</span>{' '}
           <span className={dayChange >= 0 ? 'text-up' : 'text-down'}>{axisPrice(bar.close)}</span>
         </span>
         <span className={dayChange >= 0 ? 'text-up' : 'text-down'}>
@@ -136,7 +141,7 @@ export function PriceChart({ bars, currency, mode, height = 340 }: Props) {
           {dayChange.toFixed(2)}%
         </span>
         <span className="ml-auto text-muted">
-          区间{' '}
+          {t('priceChart.range')}{' '}
           <span className={rising ? 'text-up' : 'text-down'}>
             {rangeChange >= 0 ? '+' : ''}
             {rangeChange.toFixed(2)}%
@@ -151,7 +156,7 @@ export function PriceChart({ bars, currency, mode, height = 340 }: Props) {
             height={model.h}
             className="block touch-pan-y select-none"
             role="img"
-            aria-label={`股价走势，${bars[0].date} 至 ${lastBar.date}，区间涨跌 ${rangeChange.toFixed(1)}%，最新 ${formatPrice(lastBar.close, currency)}`}
+            aria-label={t('priceChart.priceChartChangeLast', { date: bars[0].date, date2: lastBar.date, value: rangeChange.toFixed(1), close: formatPrice(lastBar.close, currency) })}
             onPointerMove={onMove}
             onPointerDown={onMove}
             onPointerLeave={() => setHover(null)}
@@ -165,10 +170,24 @@ export function PriceChart({ bars, currency, mode, height = 340 }: Props) {
 
             {/* 网格 */}
             {model.yTicks.map((v) => (
-              <line key={`y${v}`} x1={PAD.l} x2={PAD.l + model.innerW} y1={model.yAt(v)} y2={model.yAt(v)} stroke="var(--separator)" />
+              <line
+                key={`y${v}`}
+                x1={PAD.l}
+                x2={PAD.l + model.innerW}
+                y1={model.yAt(v)}
+                y2={model.yAt(v)}
+                stroke="var(--separator)"
+              />
             ))}
             {model.xTicks.map((i) => (
-              <line key={`x${i}`} x1={model.xAt(i)} x2={model.xAt(i)} y1={PAD.t} y2={PAD.t + model.innerH} stroke="var(--separator)" />
+              <line
+                key={`x${i}`}
+                x1={model.xAt(i)}
+                x2={model.xAt(i)}
+                y1={PAD.t}
+                y2={PAD.t + model.innerH}
+                stroke="var(--separator)"
+              />
             ))}
 
             {mode === 'area' ? (
@@ -196,15 +215,39 @@ export function PriceChart({ bars, currency, mode, height = 340 }: Props) {
             )}
 
             {/* 坐标轴 */}
-            <line x1={PAD.l + model.innerW} x2={PAD.l + model.innerW} y1={PAD.t} y2={PAD.t + model.innerH} stroke="var(--border)" />
-            <line x1={PAD.l} x2={PAD.l + model.innerW} y1={PAD.t + model.innerH} y2={PAD.t + model.innerH} stroke="var(--border)" />
+            <line
+              x1={PAD.l + model.innerW}
+              x2={PAD.l + model.innerW}
+              y1={PAD.t}
+              y2={PAD.t + model.innerH}
+              stroke="var(--border)"
+            />
+            <line
+              x1={PAD.l}
+              x2={PAD.l + model.innerW}
+              y1={PAD.t + model.innerH}
+              y2={PAD.t + model.innerH}
+              stroke="var(--border)"
+            />
             {model.yTicks.map((v) => (
-              <text key={`yl${v}`} x={model.w - 8} y={model.yAt(v) + 4} textAnchor="end" className="num fill-muted text-[11px]">
+              <text
+                key={`yl${v}`}
+                x={model.w - 8}
+                y={model.yAt(v) + 4}
+                textAnchor="end"
+                className="num fill-muted text-[11px]"
+              >
                 {axisPrice(v)}
               </text>
             ))}
             {model.xTicks.map((i) => (
-              <text key={`xl${i}`} x={model.xAt(i)} y={model.h - 8} textAnchor="middle" className="num fill-muted text-[11px]">
+              <text
+                key={`xl${i}`}
+                x={model.xAt(i)}
+                y={model.h - 8}
+                textAnchor="middle"
+                className="num fill-muted text-[11px]"
+              >
                 {axisDate(bars[i].date, bars.length)}
               </text>
             ))}
@@ -219,7 +262,12 @@ export function PriceChart({ bars, currency, mode, height = 340 }: Props) {
               strokeDasharray="2 3"
               opacity="0.7"
             />
-            <AxisTag x={PAD.l + model.innerW} y={model.yAt(lastBar.close)} fill={lineColor} text={axisPrice(lastBar.close)} />
+            <AxisTag
+              x={PAD.l + model.innerW}
+              y={model.yAt(lastBar.close)}
+              fill={lineColor}
+              text={axisPrice(lastBar.close)}
+            />
 
             {/* 十字光标 */}
             {hover != null ? (
@@ -241,9 +289,22 @@ export function PriceChart({ bars, currency, mode, height = 340 }: Props) {
                   strokeDasharray="4 4"
                 />
                 {mode === 'area' ? (
-                  <circle cx={model.xAt(hover)} cy={model.yAt(bar.close)} r="4" fill={lineColor} stroke="var(--surface)" strokeWidth="2" />
+                  <circle
+                    cx={model.xAt(hover)}
+                    cy={model.yAt(bar.close)}
+                    r="4"
+                    fill={lineColor}
+                    stroke="var(--surface)"
+                    strokeWidth="2"
+                  />
                 ) : null}
-                <AxisTag x={PAD.l + model.innerW} y={model.yAt(bar.close)} fill="var(--surface-tertiary)" text={axisPrice(bar.close)} light />
+                <AxisTag
+                  x={PAD.l + model.innerW}
+                  y={model.yAt(bar.close)}
+                  fill="var(--surface-tertiary)"
+                  text={axisPrice(bar.close)}
+                  light
+                />
                 <DateTag x={model.xAt(hover)} y={PAD.t + model.innerH} text={bar.date} maxX={PAD.l + model.innerW} />
               </g>
             ) : null}
@@ -254,7 +315,19 @@ export function PriceChart({ bars, currency, mode, height = 340 }: Props) {
   )
 }
 
-function AxisTag({ x, y, fill, text, light = false }: { x: number; y: number; fill: string; text: string; light?: boolean }) {
+function AxisTag({
+  x,
+  y,
+  fill,
+  text,
+  light = false,
+}: {
+  x: number
+  y: number
+  fill: string
+  text: string
+  light?: boolean
+}) {
   return (
     <g>
       <rect x={x + 1} y={y - 10} width={PAD.r - 2} height={20} rx={3} fill={fill} />

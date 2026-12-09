@@ -14,6 +14,7 @@ import type {
 } from '../shared/types'
 import { cached } from './lib/cache'
 import { loadProducts } from './products'
+import { usEnglishNames } from './usPeers'
 
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36'
@@ -495,17 +496,11 @@ function yearLabel(row: Record<string, unknown>): string {
   return date.slice(0, 4)
 }
 
-async function loadFinancialRows(id: Identity): Promise<Record<string, unknown>[]> {
-  const report =
-    id.kind === 'A'
-      ? 'RPT_F10_FINANCE_MAINFINADATA'
-      : id.kind === 'HK'
-        ? 'RPT_HKF10_FN_MAININDICATOR'
-        : 'RPT_USF10_FN_GMAININDICATOR'
+async function fetchIndicatorRows(report: string, secucode: string): Promise<Record<string, unknown>[]> {
   const params = new URLSearchParams({
     reportName: report,
     columns: 'ALL',
-    filter: `(SECUCODE="${id.secucode}")`,
+    filter: `(SECUCODE="${secucode}")`,
     pageNumber: '1',
     pageSize: '30',
     sortTypes: '-1',
@@ -523,6 +518,36 @@ async function loadFinancialRows(id: Identity): Promise<Record<string, unknown>[
   const rows = result?.data
   if (!Array.isArray(rows)) return []
   return rows.map(asRecord).filter((row): row is Record<string, unknown> => !!row)
+}
+
+/**
+ * 美股银行（含投行、信用卡）和保险用单独的指标表，字段名不同：
+ * 营收叫 TOTAL_INCOME，净资产收益率叫 ROE，每股收益叫 BASIC_EPS_CS，没有毛利率和负债率。
+ * 这里补上通用表的字段名，后面的解析逻辑不用分叉。
+ */
+function asGeneralUsRow(row: Record<string, unknown>): Record<string, unknown> {
+  const income = num(row.TOTAL_INCOME)
+  const profit = num(row.PARENT_HOLDER_NETPROFIT)
+  return {
+    ...row,
+    OPERATE_INCOME: row.OPERATE_INCOME ?? row.TOTAL_INCOME,
+    OPERATE_INCOME_YOY: row.OPERATE_INCOME_YOY ?? row.TOTAL_INCOME_YOY,
+    ROE_AVG: row.ROE_AVG ?? row.ROE,
+    BASIC_EPS: row.BASIC_EPS ?? row.BASIC_EPS_CS,
+    NET_PROFIT_RATIO: row.NET_PROFIT_RATIO ?? (income && profit != null ? (profit / income) * 100 : null),
+  }
+}
+
+async function loadFinancialRows(id: Identity): Promise<Record<string, unknown>[]> {
+  if (id.kind === 'A') return fetchIndicatorRows('RPT_F10_FINANCE_MAINFINADATA', id.secucode)
+  if (id.kind === 'HK') return fetchIndicatorRows('RPT_HKF10_FN_MAININDICATOR', id.secucode)
+  const general = await fetchIndicatorRows('RPT_USF10_FN_GMAININDICATOR', id.secucode)
+  if (general.length) return general
+  for (const report of ['RPT_USF10_FN_BMAININDICATOR', 'RPT_USF10_FN_IMAININDICATOR']) {
+    const rows = await fetchIndicatorRows(report, id.secucode)
+    if (rows.length) return rows.map(asGeneralUsRow)
+  }
+  return []
 }
 
 /** 报告覆盖几个月：用来把累计口径的收益率年化。 */
@@ -1304,6 +1329,13 @@ export async function searchCompanies(query: string): Promise<SearchHit[]> {
         kind,
       })
       if (hits.length >= 8) break
+    }
+    if (hits.some((hit) => hit.kind === 'US')) {
+      const names = await usEnglishNames().catch(() => null)
+      for (const hit of hits) {
+        const en = hit.kind === 'US' ? names?.get(hit.code.replace(/_/g, '/')) : undefined
+        if (en) hit.nameEn = en
+      }
     }
     return hits
   })

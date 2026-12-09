@@ -1,14 +1,16 @@
 import { Card } from '@heroui/react'
 import type { Company } from '../../../shared/types'
 import { Term } from '../../components/ui/Term'
-import { formatMoney, formatMultiple, formatPct, formatPrice, formatYoY } from '../../lib/format'
+import { formatMoney, formatMultiple, formatPct, formatPrice, formatYoY, reportNameText } from '../../lib/format'
+import { t } from '../../lib/i18n'
 import { forwardPe, priceSpan } from '../../lib/score'
 import { usePeerMedians } from './Peers'
 import { useInsight } from './Profile'
 
 type Row = { label: string; value: string; hint?: string; tone?: string }
 
-const signTone = (value: number | null) => (value == null ? undefined : value > 0 ? 'text-up' : value < 0 ? 'text-down' : undefined)
+const signTone = (value: number | null) =>
+  value == null ? undefined : value > 0 ? 'text-up' : value < 0 ? 'text-down' : undefined
 
 /**
  * 侧栏关键数据：一眼看贵不贵、赚不赚、长不长。
@@ -19,38 +21,57 @@ export function KeyStats({ company }: { company: Company }) {
   const forward = forwardPe(company)
   const medians = usePeerMedians(company)
   const { data: insight } = useInsight(company)
-  const peer = (value: string | null) => (value && value !== '—' ? `同行中位 ${value}` : undefined)
+  const peer = (value: string | null) =>
+    value && value !== '—' ? t('company.keyStats.peerMedian', { value }) : undefined
   const annualized = company.periodMonths != null && company.periodMonths < 12
 
   const rows: Row[] = [
     {
-      label: '总市值',
+      label: t('company.keyStats.marketCap'),
       value: formatMoney(company.marketCap, company.currency),
-      hint: insight?.rank != null && insight.peerTotal != null ? `同行第 ${insight.rank} / ${insight.peerTotal}` : undefined,
+      hint:
+        insight?.rank != null && insight.peerTotal != null
+          ? t('company.keyStats.peers', { rank: insight.rank, peerTotal: insight.peerTotal })
+          : undefined,
     },
-    { label: '市盈率', value: formatMultiple(company.pe), hint: peer(medians ? formatMultiple(medians.pe) : null) },
-    { label: forward ? `${forward.year} 预期市盈率` : '预期市盈率', value: formatMultiple(forward?.pe ?? null) },
-    { label: '市净率', value: formatMultiple(company.pb) },
-    { label: '股息率', value: formatPct(company.dividendYield) },
     {
-      label: '净资产收益率',
+      label: t('company.keyStats.pETtm'),
+      value: formatMultiple(company.pe),
+      hint: peer(medians ? formatMultiple(medians.pe) : null),
+    },
+    {
+      label: forward
+        ? t('company.keyStats.forwardPE', { year: forward.year })
+        : t('company.keyStats.forwardPE2'),
+      value: formatMultiple(forward?.pe ?? null),
+    },
+    { label: t('company.keyStats.pB'), value: formatMultiple(company.pb) },
+    { label: t('company.keyStats.dividendYield'), value: formatPct(company.dividendYield) },
+    {
+      label: t('company.keyStats.roe'),
       value: formatPct(company.roe),
-      hint: peer(medians ? formatPct(medians.roe) : null) ?? (annualized ? '已年化' : undefined),
+      hint: peer(medians ? formatPct(medians.roe) : null) ?? (annualized ? t('company.keyStats.annualized') : undefined),
     },
     {
-      label: '营收同比',
+      label: t('company.keyStats.revenueYoy'),
       value: formatYoY(company.revenueGrowth),
       tone: signTone(company.revenueGrowth),
       hint: peer(medians ? formatYoY(medians.revenueGrowth) : null),
     },
-    { label: '利润同比', value: formatYoY(company.profitGrowth), tone: signTone(company.profitGrowth) },
+    {
+      label: t('company.keyStats.earningsYoy'),
+      value: formatYoY(company.profitGrowth),
+      tone: signTone(company.profitGrowth),
+    },
   ].filter((row) => row.value !== '—')
 
   return (
     <Card>
       <Card.Header className="flex flex-row items-baseline justify-between">
-        <Card.Title className="text-sm">关键数据</Card.Title>
-        {company.reportName ? <span className="text-[11px] text-muted">{company.reportName}</span> : null}
+        <Card.Title className="text-sm">{t('company.keyStats.keyStats')}</Card.Title>
+        {company.reportName ? (
+          <span className="text-[11px] text-muted">{reportNameText(company.reportName)}</span>
+        ) : null}
       </Card.Header>
       <Card.Content>
         <dl className="m-0">
@@ -70,7 +91,7 @@ export function KeyStats({ company }: { company: Company }) {
           <div className="mt-3">
             <div className="mb-2 flex items-center justify-between text-xs text-muted">
               <span>
-                <Term label="52 周区间" />
+                <Term label={t('company.keyStats.52WeekRange')} />
               </span>
               <span className="num text-foreground">{Math.round(span.pos * 100)}%</span>
             </div>

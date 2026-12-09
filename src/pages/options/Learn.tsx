@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useDocumentTitle, useScrollSpy } from '../../hooks/misc'
 import { optionsPath } from '../../lib/markets'
-import { OPTION_SECTIONS } from '../../lib/options'
+import { t } from '../../lib/i18n'
+import { optionSections } from '../../lib/options'
 
 /** 这些概念在期权链上有对应的列，可以直接去看真实数据 */
 const LIVE_VIEW: Record<string, 'quote' | 'greeks' | 'gex'> = {
@@ -20,20 +21,28 @@ const LIVE_VIEW: Record<string, 'quote' | 'greeks' | 'gex'> = {
 }
 
 /** 「相关」按钮的文字：有符号的带上符号，如「Δ Delta」 */
-const TITLES = new Map(
-  OPTION_SECTIONS.flatMap((section) =>
-    section.concepts.map((item) => [item.id, item.symbol && item.symbol.length <= 2 ? `${item.symbol} ${item.title}` : item.title] as const),
-  ),
-)
-const TOTAL = TITLES.size
+function titlesOf(sections: ReturnType<typeof optionSections>) {
+  return new Map(
+    sections.flatMap((section) =>
+      section.concepts.map(
+        (item) =>
+          [item.id, item.symbol && item.symbol.length <= 2 ? `${item.symbol} ${item.title}` : item.title] as const,
+      ),
+    ),
+  )
+}
 
 /** 期权知识库：左侧吸顶目录（文档站式），右侧按栏目分组的手风琴。 */
 export default function OptionsPage() {
-  useDocumentTitle('期权学堂')
+  useDocumentTitle(t('options.learn.options101'))
+  // 语言切换时页面整体重挂载，这里取一次即可
+  const sections = useMemo(() => optionSections(), [])
+  const titles = useMemo(() => titlesOf(sections), [sections])
+  const total = titles.size
   const [params, setParams] = useSearchParams()
   const focus = params.get('c')
   const [open, setOpen] = useState<Set<string>>(() => new Set(focus ? [focus] : []))
-  const sectionIds = useMemo(() => OPTION_SECTIONS.map((section) => `sec-${section.id}`), [])
+  const sectionIds = useMemo(() => sections.map((section) => `sec-${section.id}`), [sections])
   const activeSection = useScrollSpy(sectionIds)
 
   useEffect(() => {
@@ -66,10 +75,10 @@ export default function OptionsPage() {
   return (
     <div className="grid gap-10 py-4 lg:grid-cols-[220px_minmax(0,1fr)]">
       <aside className="hidden lg:block">
-        <nav aria-label="期权栏目目录" className="sticky top-[calc(var(--header-h)+32px)]">
-          <p className="m-0 mb-3 text-xs font-medium tracking-wider text-muted">目录</p>
+        <nav aria-label={t('options.learn.contents')} className="sticky top-[calc(var(--header-h)+32px)]">
+          <p className="m-0 mb-3 text-xs font-medium tracking-wider text-muted">{t('options.learn.contents2')}</p>
           <ul className="m-0 list-none space-y-0.5 border-l border-separator p-0">
-            {OPTION_SECTIONS.map((section) => {
+            {sections.map((section) => {
               const on = activeSection === `sec-${section.id}`
               return (
                 <li key={section.id}>
@@ -91,14 +100,12 @@ export default function OptionsPage() {
       </aside>
 
       <article className="min-w-0 max-w-3xl">
-        <h1 className="m-0 text-3xl font-semibold tracking-tight sm:text-4xl">期权学堂</h1>
+        <h1 className="m-0 text-3xl font-semibold tracking-tight sm:text-4xl">{t('options.learn.options101')}</h1>
         <p className="mt-3 text-base text-muted">
-          把合约、定价和希腊字母拆开讲清楚。先建立共同语言，再谈策略。当前 {OPTION_SECTIONS.length} 组 · {TOTAL}{' '}
-          条概念，点条目展开，也可以从“相关”跳转。
+          {t('options.learn.contractsPricingGreeksExplained', { length: sections.length, total })}
         </p>
 
-
-        {OPTION_SECTIONS.map((section) => {
+        {sections.map((section) => {
           const ids = section.concepts.map((item) => item.id)
           const allOpen = ids.every((id) => open.has(id))
           return (
@@ -112,7 +119,7 @@ export default function OptionsPage() {
                   <p className="m-0 mt-1 text-sm text-muted">{section.intro}</p>
                 </div>
                 <Button size="sm" variant="ghost" onPress={() => setMany(ids, !allOpen)}>
-                  {allOpen ? '全部收起' : '全部展开'}
+                  {allOpen ? t('options.learn.collapseAll') : t('options.learn.expandAll')}
                 </Button>
               </header>
 
@@ -161,18 +168,23 @@ export default function OptionsPage() {
                         ))}
                         {LIVE_VIEW[concept.id] ? (
                           <Link
-                            to={optionsPath.chain('AAPL', LIVE_VIEW[concept.id] === 'quote' ? undefined : (LIVE_VIEW[concept.id] as 'greeks' | 'gex'))}
+                            to={optionsPath.chain(
+                              'AAPL',
+                              LIVE_VIEW[concept.id] === 'quote'
+                                ? undefined
+                                : (LIVE_VIEW[concept.id] as 'greeks' | 'gex'),
+                            )}
                             className="inline-block text-sm text-link no-underline hover:underline"
                           >
-                            在 AAPL 期权链里看真实数据 →
+                            {t('options.learn.seeLiveAaplOption')}
                           </Link>
                         ) : null}
                         {concept.related?.length ? (
                           <div className="flex flex-wrap items-center gap-1.5 border-t border-separator pt-3">
-                            <span className="mr-1 text-xs text-muted">相关</span>
+                            <span className="mr-1 text-xs text-muted">{t('options.learn.related')}</span>
                             {concept.related.map((id) => (
                               <Button key={id} size="sm" variant="secondary" className="h-7" onPress={() => jump(id)}>
-                                {TITLES.get(id) ?? id}
+                                {titles.get(id) ?? id}
                               </Button>
                             ))}
                           </div>
@@ -187,9 +199,9 @@ export default function OptionsPage() {
         })}
 
         <p className="mt-12 border-t border-separator pt-4 text-sm text-muted">
-          说明用于建立概念，不是交易建议。规则与保证金以交易所和券商为准。{' '}
+          {t('options.learn.educationOnlyNotTrading')}{' '}
           <Link to={optionsPath.home} className="text-link no-underline hover:underline">
-            去查一只美股的期权链
+            {t('options.learn.lookUpUsOption')}
           </Link>
         </p>
       </article>

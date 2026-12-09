@@ -2,6 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Connect, Plugin } from 'vite'
 import { loadBars, loadCompany, loadQuotes, normalizeRange, parseSecid, searchCompanies } from './data'
 import { loadInsight } from './insight'
+import { loadEnglishNews, loadUsEnglish } from './english'
+import { loadNews } from './news'
 import { loadOptionChain, normalizeMonth, normalizeSymbol } from './options'
 
 /** 参数不合法时抛出，返回 400 而不是 502。 */
@@ -48,6 +50,24 @@ const ROUTES: Record<string, Route> = {
   '/api/insight': {
     maxAge: 300,
     handle: async (params) => loadInsight(requireSecid(params)),
+  },
+  '/api/news': {
+    maxAge: 120,
+    handle: async (params) => {
+      const secid = requireSecid(params)
+      const us = parseSecid(secid)
+      // 美股英文模式用 Nasdaq 新闻，其余用东方财富个股资讯
+      if (params.get('lang') === 'en' && us?.kind === 'US') return { items: await loadEnglishNews(us.code) }
+      return { items: await loadNews(secid) }
+    },
+  },
+  '/api/english': {
+    maxAge: 3600,
+    handle: async (params) => {
+      const id = parseSecid(requireSecid(params))
+      if (id?.kind !== 'US') throw new BadRequest('英文资料只支持美股')
+      return loadUsEnglish(id.code.replace(/_/g, '.'))
+    },
   },
   '/api/options': {
     // 前端会定时刷新，不让浏览器缓存

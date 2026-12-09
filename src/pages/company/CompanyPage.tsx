@@ -6,6 +6,9 @@ import { Panel } from '../../components/ui/Panel'
 import { useDocumentTitle, useScrollingSticky } from '../../hooks/misc'
 import { useApi } from '../../hooks/useApi'
 import { api } from '../../lib/api'
+import { chineseContentNote, companyName, useUsEnglish } from '../../lib/english'
+import { t } from '../../lib/i18n'
+import { usSymbolOf } from '../../lib/markets'
 import { buildStory } from '../../lib/narrative'
 import { remember } from '../../lib/recent'
 import { scoreCompany } from '../../lib/score'
@@ -20,7 +23,8 @@ export default function CompanyPage() {
   const secid = decodeURIComponent(useParams().secid ?? '')
   const { data: company, error, loading } = useApi<Company>(secid ? api.company(secid) : null)
 
-  useDocumentTitle(company ? `${company.name} ${company.code}` : error ? '没有读成' : null)
+  const en = useUsEnglish(company ?? { secid, kind: usSymbolOf(secid) ? 'US' : 'A' })
+  useDocumentTitle(company ? `${companyName(company, en)} ${company.code}` : error ? t('company.companyPage.notFound') : null)
 
   useEffect(() => {
     if (company) remember({ secid: company.secid, name: company.name, code: company.code, exchange: company.exchange })
@@ -43,12 +47,17 @@ function Dossier({ company }: { company: Company }) {
     .map(({ section, slot }, i) => ({ section: { ...section, index: String(i + 1).padStart(2, '0') }, slot }))
   const nav = [
     ...sections.map(({ section }) => ({ id: section.id, label: section.title })),
-    { id: 'risks', label: '风险' },
+    { id: 'risks', label: t('company.companyPage.risks') },
   ]
 
   return (
     <article>
       <SymbolHeader company={company} />
+      {chineseContentNote(company) ? (
+        <p className="m-0 mt-3 text-xs text-muted">
+          Company filings and descriptions for China/Hong Kong listings are shown in Chinese.
+        </p>
+      ) : null}
       <SectionNav items={nav} />
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -65,7 +74,7 @@ function Dossier({ company }: { company: Company }) {
             )
           })}
 
-          <Panel id="risks" index={String(sections.length + 1).padStart(2, '0')} title="风险">
+          <Panel id="risks" index={String(sections.length + 1).padStart(2, '0')} title={t('company.companyPage.risks')}>
             <ul className="m-0 list-none space-y-2 p-0">
               {story.risks.map((risk) => (
                 <li key={risk} className="flex max-w-[72ch] gap-2.5 text-sm leading-relaxed">
@@ -89,7 +98,7 @@ function Dossier({ company }: { company: Company }) {
 
 function CompanySkeleton() {
   return (
-    <div aria-busy="true" aria-label="正在核对行情、财报和一致预期">
+    <div aria-busy="true" aria-label={t('company.companyPage.loadingQuotesFinancialsEstimates')}>
       <div className="flex items-center gap-3">
         <Skeleton className="size-12 rounded-full" />
         <div className="space-y-2">
@@ -118,15 +127,17 @@ function CompanyError({ message }: { message: string }) {
     <Card className="mx-auto mt-10 max-w-lg">
       <Card.Header>
         <Chip size="sm" color="danger" variant="soft">
-          没有读成
+          {t('company.companyPage.notFound')}
         </Chip>
-        <Card.Title className="mt-2 text-xl">这家公司暂时对不上</Card.Title>
-        <Card.Description>{message || '公开数据没有返回可用结果。'}</Card.Description>
+        <Card.Title className="mt-2 text-xl">{t('company.companyPage.weCouldntLoadCompany')}</Card.Title>
+        <Card.Description>
+          {message || t('company.companyPage.publicDataSourcesReturned')}
+        </Card.Description>
       </Card.Header>
       <Card.Footer className="gap-2">
-        <Button onPress={() => window.location.reload()}>重试</Button>
+        <Button onPress={() => window.location.reload()}>{t('company.companyPage.retry')}</Button>
         <Button variant="secondary" onPress={() => navigate('/')}>
-          换一家
+          {t('company.companyPage.tryAnother')}
         </Button>
       </Card.Footer>
     </Card>

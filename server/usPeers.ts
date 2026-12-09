@@ -10,7 +10,7 @@ import { loadUsQuotes } from './data'
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36'
 
-type Listing = {
+export type Listing = {
   symbol: string
   name: string
   industry: string
@@ -89,7 +89,7 @@ async function loadExchange(exchange: string, market: Listing['market']): Promis
   })
 }
 
-async function loadListings(): Promise<Listing[]> {
+export async function loadListings(): Promise<Listing[]> {
   return cached('nasdaq:listings', 12 * 3600_000, async () => {
     const lists = await Promise.all(EXCHANGES.map((item) => loadExchange(item.exchange, item.market)))
     const list = lists.flat()
@@ -98,8 +98,27 @@ async function loadListings(): Promise<Listing[]> {
   })
 }
 
+/** “Apple Inc. Common Stock”“Alphabet Inc. Class A Common Stock” → 公司英文名 */
+export function cleanListingName(name: string): string {
+  return name
+    .replace(
+      /\s+(class [a-z]\b.*|common stock.*|capital stock.*|ordinary shares.*|american depositary shares.*|sponsored adr.*|common shares.*|subordinate voting shares.*)$/i,
+      '',
+    )
+    .trim()
+}
+
+/** 美股代码 → 英文名（搜索结果、首页在英文模式下用） */
+export async function usEnglishNames(): Promise<Map<string, string>> {
+  return cached('nasdaq:names', 12 * 3600_000, async () => {
+    const map = new Map<string, string>()
+    for (const item of await loadListings()) map.set(item.symbol, cleanListingName(item.name))
+    return map
+  })
+}
+
 /** 同一家公司的多类股（GOOG / GOOGL）只留市值最大的一条 */
-function companyKey(name: string): string {
+export function companyKey(name: string): string {
   return name
     .replace(
       /\b(class [a-z]\b.*|common stock.*|capital stock.*|ordinary shares.*|american depositary shares.*|sponsored adr.*)$/i,
@@ -142,6 +161,7 @@ export async function loadUsPeers(code: string, self: Peer, limit: number): Prom
     return {
       secid: `${item.market}.${item.symbol}`,
       code: item.symbol,
+      nameEn: cleanListingName(item.name),
       name: quote?.name || item.name.replace(/\s+(Inc|Corporation|Corp|Ltd|plc|Holdings?|Company|Co)\b.*$/i, ''),
       self: false,
       marketCap: quote?.marketCap ?? item.marketCap,

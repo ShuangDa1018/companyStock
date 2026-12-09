@@ -5,6 +5,15 @@
  *   来回切页面时直接命中缓存，不再重复打数据源。
  */
 
+import { isEn, t } from './i18n'
+
+/** 服务端报错是中文；英文模式下换成通用英文说明 */
+function errorText(message: string | undefined): string {
+  if (!message) return t('api.requestFailed')
+  if (isEn() && /[\u4e00-\u9fff]/.test(message)) return 'The data source is unavailable right now. Try again later.'
+  return message
+}
+
 export class ApiError extends Error {
   readonly status: number
   constructor(message: string, status: number) {
@@ -23,15 +32,18 @@ export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T>
     response = await fetch(path, { signal })
   } catch (error) {
     if (isAbort(error)) throw error
-    throw new ApiError('网络中断，稍后再试', 0)
+    throw new ApiError(t('api.networkErrorTryAgain'), 0)
   }
   let data: (T & { error?: string }) | null = null
   try {
     data = (await response.json()) as T & { error?: string }
   } catch {
-    throw new ApiError('数据源返回了无法解析的内容', response.status)
+    throw new ApiError(
+      t('api.dataSourceReturnedUnreadable'),
+      response.status,
+    )
   }
-  if (!response.ok) throw new ApiError(data?.error || '请求失败', response.status)
+  if (!response.ok) throw new ApiError(errorText(data?.error), response.status)
   return data
 }
 
@@ -46,6 +58,8 @@ const TTL: [prefix: string, ms: number][] = [
   ['/api/quotes', 15_000],
   ['/api/company', 45_000],
   ['/api/insight', 300_000],
+  ['/api/news', 180_000],
+  ['/api/english', 3_600_000],
   ['/api/chart', 60_000],
   ['/api/search', 60_000],
   ['/api/options', 60_000],
@@ -109,6 +123,9 @@ export const api = {
   quotes: (secids: string[]) => `/api/quotes?secids=${secids.map(encodeURIComponent).join(',')}`,
   company: (secid: string) => `/api/company?secid=${encodeURIComponent(secid)}`,
   insight: (secid: string) => `/api/insight?secid=${encodeURIComponent(secid)}`,
+  news: (secid: string, lang: 'zh' | 'en' = 'zh') =>
+    `/api/news?secid=${encodeURIComponent(secid)}${lang === 'en' ? '&lang=en' : ''}`,
+  english: (secid: string) => `/api/english?secid=${encodeURIComponent(secid)}`,
   chart: (secid: string, range: string) =>
     `/api/chart?secid=${encodeURIComponent(secid)}&range=${encodeURIComponent(range)}`,
   options: (symbol: string, month?: string | null) =>

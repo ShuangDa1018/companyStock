@@ -2,6 +2,8 @@ import { Card, Chip, ProgressBar } from '@heroui/react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Company } from '../../../shared/types'
+import { reportNameText } from '../../lib/format'
+import { t } from '../../lib/i18n'
 import { FACTOR_ANCHOR } from '../../lib/narrative'
 import { effectiveWeight, VERDICT_BANDS, type ScoreResult } from '../../lib/score'
 
@@ -13,8 +15,8 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
   const band = VERDICT_BANDS.find((item) => item.label === result.verdict)
   const active = result.factors.filter((factor) => factor.score != null).length
   const basis = [
-    company.reportName ? `财报 ${company.reportName}` : '',
-    company.quoteTime ? `行情 ${company.quoteTime.slice(0, 10)}` : '',
+    company.reportName ? t('company.scoreCard.report', { reportName: reportNameText(company.reportName) ?? company.reportName }) : '',
+    company.quoteTime ? t('company.scoreCard.quote', { value: company.quoteTime.slice(0, 10) }) : '',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -23,7 +25,7 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
     <Card>
       <Card.Header className="flex flex-row items-start justify-between gap-3">
         <div>
-          <p className="m-0 text-xs text-muted">买入评分</p>
+          <p className="m-0 text-xs text-muted">{t('company.scoreCard.buyScore')}</p>
           <p className="num m-0 mt-1 text-5xl font-semibold leading-none tracking-tight">
             {result.score ?? '—'}
             {result.score != null ? <span className="ml-1 text-base font-normal text-muted">/100</span> : null}
@@ -36,7 +38,10 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
       <Card.Content className="flex flex-col gap-3">
         {band ? (
           <p className="m-0 text-sm text-muted">
-            <span className="num text-foreground">{band.range}</span> 分属于「{band.label}」：{band.text}
+            {t('company.scoreCard.score')}
+            <span className="num text-foreground">{band.range}</span>
+            {t('company.scoreCard.means', { label: band.label })}
+            {band.text}
           </p>
         ) : (
           <p className="m-0 text-sm text-muted">{result.lead}</p>
@@ -67,7 +72,9 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
                       <span>{factor.name}</span>
                       <span className="flex items-baseline gap-2">
                         <span className="text-[11px] text-muted">
-                          {factor.score == null ? '不参与' : `权重 ${Math.round(weight * 100)}%`}
+                          {factor.score == null
+                            ? t('company.scoreCard.notScored')
+                            : t('company.scoreCard.weight', { weight: Math.round(weight * 100) })}
                         </span>
                         <b className="num w-7 text-right font-medium">{factor.score ?? '—'}</b>
                       </span>
@@ -88,12 +95,14 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
                 >
                   <p className="m-0 mb-1 font-medium text-foreground">
                     {factor.name}
-                    {factor.score != null ? <span className="num ml-2 text-muted">{factor.score} 分</span> : null}
+                    {factor.score != null ? (
+                      <span className="num ml-2 text-muted">{t('company.scoreCard.pts', { score: factor.score })}</span>
+                    ) : null}
                   </p>
                   <p className="m-0">{factor.note}</p>
                   {anchor ? (
                     <a href={anchor} className="mt-2 inline-block text-link no-underline hover:underline">
-                      看正文里的数据 →
+                      {t('company.scoreCard.seeDataReport')}
                     </a>
                   ) : null}
                 </div>
@@ -102,12 +111,12 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
           })}
         </ul>
         <p className="m-0 text-[11px] leading-relaxed text-muted">
-          {active} / {result.factors.length} 项参与评分{basis ? ` · ${basis}` : ''}。悬停或点击任一项看评分依据。
+          {t('company.scoreCard.itemsScoredHoverOr', { active, length: result.factors.length, value: basis ? ` · ${basis}` : '' })}
         </p>
       </Card.Content>
       <Card.Footer>
         <Link to="/method" className="text-sm text-link no-underline hover:underline">
-          评分是怎么算的 →
+          {t('company.scoreCard.howScoreWorks')}
         </Link>
       </Card.Footer>
     </Card>

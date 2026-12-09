@@ -23,6 +23,7 @@ server/
   plugin.ts            路由表（参数校验 400、缓存头）+ 挂到 Vite
   data.ts              上游数据源抓取与清洗（行情、财报、分部收入、一致预期：A 股东财 / 美股 Nasdaq、A 股分红）
   products.ts          A 股主营产品与经营数据（同花顺 F10：产量、销量、产能等）
+  news.ts              个股最新新闻标题（东方财富个股资讯，A/港/美通用）
   insight.ts           公司画像：主营、核心竞争力、题材、同行（/api/insight）
   usPeers.ts           美股同行：按 Nasdaq 细分行业取（东方财富美股板块太粗）
   options.ts           美股期权链（Nasdaq）+ IV/希腊字母推算

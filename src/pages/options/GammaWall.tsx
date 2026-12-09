@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { OptionChain, OptionExpiry } from '../../../shared/types'
+import { isEn, t } from '../../lib/i18n'
 import { optionsPath } from '../../lib/markets'
 
 /**
@@ -29,7 +30,8 @@ function netGexAt(S: number, expiries: OptionExpiry[], r: number): number {
   for (const expiry of expiries) {
     const T = yearsOf(expiry)
     for (const row of expiry.rows) {
-      if (row.call.iv && row.call.openInterest) total += bsGamma(S, row.strike, T, r, row.call.iv) * row.call.openInterest
+      if (row.call.iv && row.call.openInterest)
+        total += bsGamma(S, row.strike, T, r, row.call.iv) * row.call.openInterest
       if (row.put.iv && row.put.openInterest) total -= bsGamma(S, row.strike, T, r, row.put.iv) * row.put.openInterest
     }
   }
@@ -63,6 +65,8 @@ function money(value: number): string {
   if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(0)}K`
   return `${sign}$${abs.toFixed(0)}`
 }
+
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 const strikeText = (strike: number) => strike.toFixed(strike % 1 ? 1 : 0)
 const MAX_ROWS = 36
@@ -125,47 +129,60 @@ export function GammaWall({ chain, expiry, spot }: { chain: OptionChain; expiry:
   const markerBefore = (index: number, value: number | null) =>
     value != null && rows[index].strike < value && (index === 0 || rows[index - 1].strike >= value)
 
+  // term 是英文术语，中文模式注在名称旁
   const cards = [
     {
-      zh: '净 Gamma 敞口',
-      en: 'Net GEX',
+      label: t('options.gammaWall.card.netGex'),
+      term: 'Net GEX',
       value: money(net),
-      hint: positive ? '正 Gamma：做市商高抛低吸，波动倾向被压低' : '负 Gamma：做市商追涨杀跌，波动倾向被放大',
+      hint: positive
+        ? t('options.gammaWall.positiveGammaDealersSell')
+        : t('options.gammaWall.negativeGammaDealerHedging'),
       tone: positive ? 'text-up' : 'text-down',
     },
     {
-      zh: '认购墙',
-      en: 'Call Wall',
+      label: t('options.gammaWall.card.callWall'),
+      term: 'Call Wall',
       value: callWall ? strikeText(callWall.strike) : '—',
-      hint: '认购 Gamma 最集中的行权价，常被视作上方阻力',
+      hint: t('options.gammaWall.strikeWithMostCall'),
     },
     {
-      zh: '认沽墙',
-      en: 'Put Wall',
+      label: t('options.gammaWall.card.putWall'),
+      term: 'Put Wall',
       value: putWall ? strikeText(putWall.strike) : '—',
-      hint: '认沽 Gamma 最集中的行权价，常被视作下方支撑',
+      hint: t('options.gammaWall.strikeWithMostPut'),
     },
     {
-      zh: 'Gamma 翻转点',
-      en: 'Zero Gamma',
+      label: t('options.gammaWall.card.zeroGamma'),
+      term: 'Zero Gamma',
       value: flip == null ? '—' : flip.toFixed(2),
       hint:
         flip == null
-          ? '现价 ±20% 内净 Gamma 没有变号'
+          ? t('options.gammaWall.netGammaDoesntChange')
           : spot >= flip
-            ? `现价在其上方 ${(((spot - flip) / flip) * 100).toFixed(1)}%，处于正 Gamma 区`
-            : `现价在其下方 ${(((flip - spot) / flip) * 100).toFixed(1)}%，处于负 Gamma 区`,
+            ? t('options.gammaWall.priceAbovePositiveGamma', { value: (((spot - flip) / flip) * 100).toFixed(1) })
+            : t('options.gammaWall.priceBelowNegativeGamma', { value: (((flip - spot) / flip) * 100).toFixed(1) }),
     },
   ]
 
   return (
     <div className="mt-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-1.5 text-xs" role="group" aria-label="统计范围">
+        <div className="flex gap-1.5 text-xs" role="group" aria-label={t('options.gammaWall.scope')}>
           {(
             [
-              ['month', `本月全部到期日（${chain.expiries.length} 个）`],
-              ['expiry', `仅 ${Number(expiry.date.slice(5, 7))}月${Number(expiry.date.slice(8))}日`],
+              [
+                'month',
+                t('options.gammaWall.allExpirationsMonth', { length: chain.expiries.length }),
+              ],
+              [
+                'expiry',
+                t('options.gammaWall.expiryOnly', {
+                  month: Number(expiry.date.slice(5, 7)),
+                  day: Number(expiry.date.slice(8)),
+                  monthShort: MONTH_SHORT[Number(expiry.date.slice(5, 7)) - 1],
+                }),
+              ],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -175,7 +192,9 @@ export function GammaWall({ chain, expiry, spot }: { chain: OptionChain; expiry:
               onClick={() => setScope(key)}
               className={[
                 'cursor-pointer rounded-md border px-2.5 py-1 transition-colors',
-                scope === key ? 'border-accent bg-accent/10 text-accent' : 'border-border bg-transparent text-muted hover:text-foreground',
+                scope === key
+                  ? 'border-accent bg-accent/10 text-accent'
+                  : 'border-border bg-transparent text-muted hover:text-foreground',
               ].join(' ')}
             >
               {label}
@@ -183,16 +202,16 @@ export function GammaWall({ chain, expiry, spot }: { chain: OptionChain; expiry:
           ))}
         </div>
         <Link to={optionsPath.learn('gamma-exposure')} className="text-xs text-link no-underline hover:underline">
-          Gamma 墙是什么？
+          {t('options.gammaWall.whatGammaExposure')}
         </Link>
       </div>
 
       <dl className="m-0 mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border lg:grid-cols-4">
         {cards.map((card) => (
-          <div key={card.en} className="bg-surface px-4 py-3">
+          <div key={card.term} className="bg-surface px-4 py-3">
             <dt className="text-xs text-muted">
-              {card.zh}
-              <span className="ml-1.5 font-mono text-[10px] opacity-70">{card.en}</span>
+              {card.label}
+              {isEn() ? null : <span className="ml-1.5 font-mono text-[10px] opacity-70">{card.term}</span>}
             </dt>
             <dd className={`num m-0 mt-1 text-xl font-semibold ${card.tone ?? ''}`}>{card.value}</dd>
             <dd className="m-0 mt-0.5 text-[11px] text-muted">{card.hint}</dd>
@@ -205,26 +224,34 @@ export function GammaWall({ chain, expiry, spot }: { chain: OptionChain; expiry:
           <span className="flex items-center gap-4">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-4 rounded-sm bg-down" aria-hidden />
-              认沽 Gamma（负）
+              {t('options.gammaWall.putGammaNegative')}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-4 rounded-sm bg-up" aria-hidden />
-              认购 Gamma（正）
+              {t('options.gammaWall.callGammaPositive')}
             </span>
           </span>
           {/* 悬停读数：TradingView 式固定位置读数，不遮挡图形 */}
           <span className="num min-h-4 text-foreground">
             {shown
-              ? `行权价 ${strikeText(shown.strike)} · 认购 ${money(shown.call)}（持仓 ${shown.callOi.toLocaleString('en-US')}）· 认沽 ${money(shown.put)}（持仓 ${shown.putOi.toLocaleString('en-US')}）· 净 ${money(shown.call + shown.put)}`
-              : '把指针移到某一档上查看数值'}
+              ? t('options.gammaWall.strikeCallsOiPuts', { strike: strikeText(shown.strike), call: money(shown.call), value: shown.callOi.toLocaleString('en-US'), put: money(shown.put), value2: shown.putOi.toLocaleString('en-US'), call2: money(shown.call + shown.put) })
+              : t('options.gammaWall.hoverOverStrikeSee')}
           </span>
         </div>
 
-        <div role="img" aria-label={`${chain.symbol} 各行权价 Gamma 敞口`} onMouseLeave={() => setHover(null)}>
+        <div
+          role="img"
+          aria-label={t('options.gammaWall.gammaExposureByStrike', { symbol: chain.symbol })}
+          onMouseLeave={() => setHover(null)}
+        >
           {rows.map((level, index) => (
             <Fragment key={level.strike}>
-              {markerBefore(index, spot) ? <Marker label={`现价 ${spot.toFixed(2)}`} tone="accent" /> : null}
-              {markerBefore(index, flip) ? <Marker label={`翻转点 ${flip?.toFixed(2)}`} tone="muted" /> : null}
+              {markerBefore(index, spot) ? (
+                <Marker label={`${t('options.gammaWall.price')} ${spot.toFixed(2)}`} tone="accent" />
+              ) : null}
+              {markerBefore(index, flip) ? (
+                <Marker label={`${t('options.gammaWall.zeroGamma')} ${flip?.toFixed(2)}`} tone="muted" />
+              ) : null}
               <div
                 className={`grid grid-cols-[1fr_56px_1fr] items-center gap-0 rounded ${hover === level.strike ? 'bg-surface-secondary' : ''}`}
                 onMouseEnter={() => setHover(level.strike)}
@@ -232,27 +259,26 @@ export function GammaWall({ chain, expiry, spot }: { chain: OptionChain; expiry:
                 <div className="flex h-5 items-center justify-end pr-1">
                   <div className="h-2.5 rounded-l bg-down" style={{ width: `${(-level.put / max) * 82}%` }} />
                 </div>
-                <div className="num relative text-center text-[11px] text-muted">
-                  {strikeText(level.strike)}
-                </div>
+                <div className="num relative text-center text-[11px] text-muted">{strikeText(level.strike)}</div>
                 <div className="relative flex h-5 items-center pl-1">
                   <div className="h-2.5 rounded-r bg-up" style={{ width: `${(level.call / max) * 82}%` }} />
                   {level === callWall || level === putWall ? (
                     <span className="absolute right-0 rounded bg-surface-secondary px-1.5 text-[10px] font-medium text-foreground">
-                      {level === callWall ? '认购墙 Call Wall' : '认沽墙 Put Wall'}
+                      {level === callWall ? t('options.gammaWall.callWall') : t('options.gammaWall.putWall')}
                     </span>
                   ) : null}
                 </div>
               </div>
             </Fragment>
           ))}
-          {rows.length && spot < rows[rows.length - 1].strike ? <Marker label={`现价 ${spot.toFixed(2)}`} tone="accent" /> : null}
+          {rows.length && spot < rows[rows.length - 1].strike ? (
+            <Marker label={`${t('options.gammaWall.price')} ${spot.toFixed(2)}`} tone="accent" />
+          ) : null}
         </div>
       </div>
 
       <p className="m-0 mt-3 text-xs leading-relaxed text-muted">
-        每档 GEX = Gamma × 持仓量 × 100 股 × 现价² × 1%，即标的每变动 1% 时做市商为维持对冲需要买卖的金额。按常见假设，客户净买认沽、净卖认购，
-        所以认购记为正、认沽记为负；真实持仓方向无法从公开数据得知，这只是近似。持仓量（OI）每个交易日盘后才更新一次，盘中 Gamma 墙主要随现价移动。
+        {t('options.gammaWall.gexPerStrikeGamma')}
       </p>
     </div>
   )
@@ -264,7 +290,9 @@ function Marker({ label, tone }: { label: string; tone: 'accent' | 'muted' }) {
   return (
     <div className="relative h-4" aria-hidden>
       <div className={`absolute inset-x-0 top-1/2 h-px ${line}`} />
-      <span className={`num absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded px-1.5 text-[10px] font-semibold ${tag}`}>
+      <span
+        className={`num absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded px-1.5 text-[10px] font-semibold ${tag}`}
+      >
         {label}
       </span>
     </div>

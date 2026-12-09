@@ -2,34 +2,41 @@ import { Chip } from '@heroui/react'
 import { Link } from 'react-router-dom'
 import type { Company } from '../../../shared/types'
 import { Change, TREND_TEXT, trendOf } from '../../components/ui/Change'
+import { companyName, exchangeName, useUsEnglish } from '../../lib/english'
 import { currencyName, formatPrice, marketStatus, websiteHref } from '../../lib/format'
+import { isEn, t } from '../../lib/i18n'
 import { optionsPath } from '../../lib/markets'
 
 /** TradingView 式标的头：左侧身份，右侧大号现价与涨跌。 */
 export function SymbolHeader({ company }: { company: Company }) {
   const status = marketStatus(company.kind, company.quoteTime)
   const trend = trendOf(company.changePercent)
-  const live = status === '交易中'
+  const live = status === t('company.symbolHeader.open')
+  const en = useUsEnglish(company)
+  const name = companyName(company, en)
+  const industry = isEn() && company.kind === 'US' ? (en?.industry ?? company.industry) : company.industry
 
   return (
     <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 items-center gap-3">
         <span className="grid size-12 shrink-0 place-items-center rounded-full bg-accent text-lg font-semibold text-accent-foreground">
-          {company.name.slice(0, 1)}
+          {name.slice(0, 1)}
         </span>
         <div className="min-w-0">
-          <h1 className="m-0 truncate text-2xl font-semibold tracking-tight sm:text-3xl">{company.name}</h1>
+          <h1 className="m-0 truncate text-2xl font-semibold tracking-tight sm:text-3xl">{name}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
             <span className="num font-medium text-foreground">{company.code}</span>
             <Chip size="sm" variant="secondary">
-              {company.exchange}
+              {exchangeName(company.exchange)}
             </Chip>
-            {company.industry ? (
+            {industry ? (
               <Chip size="sm" variant="secondary">
-                {company.industry}
+                {industry}
               </Chip>
             ) : null}
-            {company.englishName ? <span className="hidden truncate md:inline">{company.englishName}</span> : null}
+            {isEn() ? null : company.englishName ? (
+              <span className="hidden truncate md:inline">{company.englishName}</span>
+            ) : null}
             {company.website ? (
               <a
                 className="text-link no-underline hover:underline"
@@ -71,7 +78,7 @@ export function SymbolHeader({ company }: { company: Company }) {
             className="inline-flex items-center gap-1.5 self-center rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-foreground no-underline transition-colors hover:border-accent hover:text-accent"
           >
             <span className="num text-xs text-accent">Δ</span>
-            期权链
+            {t('company.symbolHeader.options')}
             <span className="text-muted">→</span>
           </Link>
         ) : null}

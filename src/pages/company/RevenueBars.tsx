@@ -1,5 +1,6 @@
 import type { YearPoint } from '../../../shared/types'
 import { formatMoney, formatPct } from '../../lib/format'
+import { t } from '../../lib/i18n'
 
 /** 历年营收柱：每年标营收同比和净利率，亏损年份标绿。 */
 export function RevenueBars({ annual, currency }: { annual: YearPoint[]; currency: string }) {
@@ -7,8 +8,10 @@ export function RevenueBars({ annual, currency }: { annual: YearPoint[]; currenc
   if (rows.length < 2) return null
   const max = Math.max(...rows.map((item) => item.revenue ?? 0), 1)
   return (
-    <figure className="m-0 mt-5" aria-label="历年营收">
-      <figcaption className="mb-2 text-xs text-muted">历年营收 · 年报</figcaption>
+    <figure className="m-0 mt-5" aria-label={t('company.revenueBars.revenueByYear')}>
+      <figcaption className="mb-2 text-xs text-muted">
+        {t('company.revenueBars.revenueByYearAnnual')}
+      </figcaption>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
         {rows.map((item, index) => {
           const prev = rows[index - 1]?.revenue
@@ -21,21 +24,27 @@ export function RevenueBars({ annual, currency }: { annual: YearPoint[]; currenc
                 <div
                   className="w-full rounded-t bg-accent/80 transition-colors hover:bg-accent"
                   style={{ height: `${((item.revenue ?? 0) / max) * 100}%` }}
-                  title={`${item.year} 营收 ${formatMoney(item.revenue, currency)}`}
+                  title={`${item.year} ${t('company.revenueBars.revenue')} ${formatMoney(item.revenue, currency)}`}
                 />
               </div>
               <div className="mt-1.5 flex items-baseline justify-between gap-1">
                 <b className="num text-sm font-medium">{item.year}</b>
                 {growth != null ? (
-                  <span className={`num text-[11px] ${growth >= 0 ? 'text-up' : 'text-down'}`}>{formatPct(growth, true, 0)}</span>
+                  <span className={`num text-[11px] ${growth >= 0 ? 'text-up' : 'text-down'}`}>
+                    {formatPct(growth, true, 0)}
+                  </span>
                 ) : null}
               </div>
               <span className="num text-xs text-muted">{formatMoney(item.revenue, currency)}</span>
               <span className={`num mt-0.5 text-xs ${loss ? 'text-down' : 'text-muted'}`}>
-                {loss ? '亏损 ' : '利润 '}
+                {loss ? t('company.revenueBars.loss') : t('company.revenueBars.profit')}
                 {formatMoney(loss ? Math.abs(item.profit as number) : item.profit, currency)}
               </span>
-              {margin != null && !loss ? <span className="num text-[11px] text-muted">净利率 {formatPct(margin, false, 0)}</span> : null}
+              {margin != null && !loss ? (
+                <span className="num text-[11px] text-muted">
+                  {t('company.revenueBars.netMargin')} {formatPct(margin, false, 0)}
+                </span>
+              ) : null}
             </div>
           )
         })}

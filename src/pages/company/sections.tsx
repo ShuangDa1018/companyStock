@@ -13,9 +13,13 @@ import {
   formatRatio,
   formatShares,
   formatYoY,
+  reportNameText,
 } from '../../lib/format'
+import { companyName, segmentName, useUsEnglish } from '../../lib/english'
+import { isEn, t } from '../../lib/i18n'
 import { forwardPe, priceSpan } from '../../lib/score'
 import { ChartPanel } from './ChartPanel'
+import { CompanyNews } from './News'
 import { Paragraph } from './Paragraph'
 import { PeerCompare, PeerPeBars, PeerSection } from './Peers'
 import { ProductFacts } from './Products'
@@ -41,7 +45,7 @@ export const SECTION_SLOTS: Record<string, Slot> = {
         <ProductFacts company={c} />
         {c.mix ? (
           <div className="mt-4">
-            <h3 className="m-0 mb-2 text-sm font-semibold">钱从哪来</h3>
+            <h3 className="m-0 mb-2 text-sm font-semibold">{t('company.sections.whereMoneyComesFrom')}</h3>
             <MixView company={c} />
           </div>
         ) : null}
@@ -58,18 +62,21 @@ export const SECTION_SLOTS: Record<string, Slot> = {
     return {
       before: <ChartPanel company={c} />,
       after: (
-        <StatGrid
-          items={[
-            { label: '今开', value: formatPrice(c.open, c.currency) },
-            { label: '最高', value: formatPrice(c.high, c.currency) },
-            { label: '最低', value: formatPrice(c.low, c.currency) },
-            { label: '昨收', value: formatPrice(c.prevClose, c.currency) },
-            { label: '成交额', value: formatMoney(c.amount, c.currency) },
-            { label: '成交量', value: formatShares(c.volume) },
-            { label: '换手率', value: formatPct(c.turnover) },
-            { label: '200 日均线', value: formatPrice(span?.ma200 ?? null, c.currency) },
-          ]}
-        />
+        <>
+          <StatGrid
+            items={[
+              { label: t('company.sections.open'), value: formatPrice(c.open, c.currency) },
+              { label: t('company.sections.high'), value: formatPrice(c.high, c.currency) },
+              { label: t('company.sections.low'), value: formatPrice(c.low, c.currency) },
+              { label: t('company.sections.prevClose'), value: formatPrice(c.prevClose, c.currency) },
+              { label: t('company.sections.turnoverValue'), value: formatMoney(c.amount, c.currency) },
+              { label: t('company.sections.volume'), value: formatShares(c.volume) },
+              { label: t('company.sections.turnoverRate'), value: formatPct(c.turnover) },
+              { label: t('company.sections.200DayMa'), value: formatPrice(span?.ma200 ?? null, c.currency) },
+            ]}
+          />
+          <CompanyNews company={c} />
+        </>
       ),
     }
   },
@@ -79,28 +86,33 @@ export const SECTION_SLOTS: Record<string, Slot> = {
     const money = c.reportCurrency || c.currency
     const altPe =
       c.peDynamic != null && c.pe != null && Math.abs(c.peDynamic - c.pe) >= 0.3 ? formatMultiple(c.peDynamic) : '—'
-    const period = c.reportName && c.periodMonths != null && c.periodMonths < 12 ? `（${c.reportName}累计）` : ''
+    const period =
+      c.reportName && c.periodMonths != null && c.periodMonths < 12
+        ? t('company.sections.cumulative', { reportName: reportNameText(c.reportName) ?? c.reportName })
+        : ''
     return {
       after: (
         <>
           <PeerPeBars company={c} />
           <StatGrid
             items={[
-              { label: '市盈率（滚动）', value: formatMultiple(c.pe) },
-              { label: '市盈率（动态）', value: altPe },
+              { label: t('company.sections.pETtm'), value: formatMultiple(c.pe) },
+              { label: t('company.sections.pEAnnualized'), value: altPe },
               {
-                label: forward ? `${forward.year} 预期市盈率` : '预期市盈率',
+                label: forward
+                  ? t('company.sections.forwardPE', { year: forward.year })
+                  : t('company.sections.forwardPE2'),
                 value: formatMultiple(forward?.pe ?? null),
               },
-              { label: '市净率', value: formatMultiple(c.pb) },
-              { label: `每股收益${period}`, value: c.eps == null ? '—' : formatPrice(c.eps, money) },
-              { label: '每股净资产', value: c.bps == null ? '—' : formatPrice(c.bps, money) },
-              { label: '股息率', value: formatPct(c.dividendYield) },
+              { label: t('company.sections.pB'), value: formatMultiple(c.pb) },
+              { label: `${t('company.sections.eps')}${period}`, value: c.eps == null ? '—' : formatPrice(c.eps, money) },
+              { label: t('company.sections.bookValueShare'), value: c.bps == null ? '—' : formatPrice(c.bps, money) },
+              { label: t('company.sections.dividendYield'), value: formatPct(c.dividendYield) },
             ]}
           />
           {altPe !== '—' ? (
             <p className="m-0 mt-2 text-[11px] text-muted">
-              滚动市盈率用最近四个季度的利润；动态市盈率把最新季报的累计利润按月份放大成全年，季节性强的公司两者会差得多。
+              {t('company.sections.ttmPEUses')}
             </p>
           ) : null}
           <DividendTable dividends={c.dividends ?? []} price={c.price} />
@@ -118,16 +130,22 @@ export const SECTION_SLOTS: Record<string, Slot> = {
         <>
           <StatGrid
             items={[
-              { label: '报告', value: c.reportName ?? '—' },
-              { label: '营收', value: formatMoney(c.revenue, money) },
-              { label: '归母净利润', value: formatMoney(c.profit, money) },
-              { label: '营收同比', value: formatYoY(c.revenueGrowth), tone: tone(c.revenueGrowth) },
-              { label: '利润同比', value: formatYoY(c.profitGrowth), tone: tone(c.profitGrowth) },
-              { label: '毛利率', value: formatPct(c.grossMargin) },
-              { label: '净利率', value: formatPct(c.netMargin) },
-              { label: annualized ? '净资产收益率（年化）' : '净资产收益率', value: formatPct(c.roe) },
-              { label: annualized ? '总资产收益率（年化）' : '总资产收益率', value: formatPct(c.roa) },
-              { label: '报表币种', value: currencyName(money) || '—' },
+              { label: t('company.sections.report'), value: reportNameText(c.reportName) ?? '—' },
+              { label: t('company.sections.revenue'), value: formatMoney(c.revenue, money) },
+              { label: t('company.sections.netIncome'), value: formatMoney(c.profit, money) },
+              { label: t('company.sections.revenueYoy'), value: formatYoY(c.revenueGrowth), tone: tone(c.revenueGrowth) },
+              { label: t('company.sections.earningsYoy'), value: formatYoY(c.profitGrowth), tone: tone(c.profitGrowth) },
+              { label: t('company.sections.grossMargin'), value: formatPct(c.grossMargin) },
+              { label: t('company.sections.netMargin'), value: formatPct(c.netMargin) },
+              {
+                label: annualized ? t('company.sections.roeAnnualized') : t('company.sections.roe'),
+                value: formatPct(c.roe),
+              },
+              {
+                label: annualized ? t('company.sections.roaAnnualized') : t('company.sections.roa'),
+                value: formatPct(c.roa),
+              },
+              { label: t('company.sections.reportingCurrency'), value: currencyName(money) || '—' },
             ]}
           />
           <PeerCompare company={c} />
@@ -143,11 +161,11 @@ export const SECTION_SLOTS: Record<string, Slot> = {
       after: (
         <StatGrid
           items={[
-            { label: '资产负债率', value: formatPct(c.debtAsset) },
-            { label: '流动比率', value: formatRatio(c.currentRatio) },
-            { label: '速动比率', value: formatRatio(c.quickRatio) },
-            { label: '经营现金流', value: formatMoney(c.operatingCashflow, money) },
-            { label: '期末现金', value: formatMoney(c.cash, money) },
+            { label: t('company.sections.debtAssets'), value: formatPct(c.debtAsset) },
+            { label: t('company.sections.currentRatio'), value: formatRatio(c.currentRatio) },
+            { label: t('company.sections.quickRatio'), value: formatRatio(c.quickRatio) },
+            { label: t('company.sections.operatingCashFlow'), value: formatMoney(c.operatingCashflow, money) },
+            { label: t('company.sections.cashAtPeriodEnd'), value: formatMoney(c.cash, money) },
           ]}
         />
       ),
@@ -162,7 +180,11 @@ export const SECTION_SLOTS: Record<string, Slot> = {
             <>
               <EpsTable forecast={c.forecast} />
               {c.forecast.source ? (
-                <p className="m-0 mt-2 text-[11px] text-muted">来源：{c.forecast.source}。</p>
+                <p className="m-0 mt-2 text-[11px] text-muted">
+                  {t('company.sections.source')}
+                  {c.forecast.source}
+                  {t('company.sections.text')}
+                </p>
               ) : null}
             </>
           ),
@@ -171,11 +193,11 @@ export const SECTION_SLOTS: Record<string, Slot> = {
 }
 
 const RATING_ROWS = [
-  { key: 'buy', label: '买入', color: 'bg-up' },
-  { key: 'overweight', label: '增持', color: 'bg-up/60' },
-  { key: 'neutral', label: '中性', color: 'bg-flat' },
-  { key: 'reduce', label: '减持', color: 'bg-down/60' },
-  { key: 'sell', label: '卖出', color: 'bg-down' },
+  { key: 'buy', label: () => t('company.sections.buy'), color: 'bg-up' },
+  { key: 'overweight', label: () => t('company.sections.overweight'), color: 'bg-up/60' },
+  { key: 'neutral', label: () => t('company.sections.hold'), color: 'bg-flat' },
+  { key: 'reduce', label: () => t('company.sections.underweight'), color: 'bg-down/60' },
+  { key: 'sell', label: () => t('company.sections.sell'), color: 'bg-down' },
 ] as const
 
 /** 机构评级分布 + 目标价区间（TradingView “Analyst rating”）。 */
@@ -196,7 +218,9 @@ function Ratings({ forecast, price, currency }: { forecast: Forecast; price: num
     <div className="mb-4 grid gap-4 md:grid-cols-2">
       {total ? (
         <div className="rounded-lg bg-surface-secondary p-4">
-          <p className="m-0 text-xs text-muted">机构评级 · {forecast.orgCount ?? total} 家</p>
+          <p className="m-0 text-xs text-muted">
+            {t('company.sections.analystRatingsFirms', { orgCount: forecast.orgCount ?? total })}
+          </p>
           <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-default">
             {counts.map((row) =>
               row.n ? (
@@ -211,7 +235,7 @@ function Ratings({ forecast, price, currency }: { forecast: Forecast; price: num
             {counts.map((row) => (
               <li key={row.key}>
                 <span className="num block text-sm font-medium">{row.n}</span>
-                <span className="text-[11px] text-muted">{row.label}</span>
+                <span className="text-[11px] text-muted">{row.label()}</span>
               </li>
             ))}
           </ul>
@@ -219,13 +243,16 @@ function Ratings({ forecast, price, currency }: { forecast: Forecast; price: num
       ) : null}
       {mid != null ? (
         <div className="rounded-lg bg-surface-secondary p-4">
-          <p className="m-0 text-xs text-muted">目标价区间</p>
+          <p className="m-0 text-xs text-muted">{t('company.sections.priceTargetRange')}</p>
           <p className="num m-0 mt-2 text-xl font-semibold">
             {formatPrice(low, currency)} – {formatPrice(high, currency)}
           </p>
           {upside != null ? (
             <p className="m-0 mt-1 text-sm text-muted">
-              {forecast.targetMean != null ? `均值 ${formatPrice(mid, currency)}，` : '中值'}相对现价{' '}
+              {forecast.targetMean != null
+                ? t('company.sections.mean', { mid: formatPrice(mid, currency) })
+                : t('company.sections.midpoint')}
+              {t('company.sections.vsPrice')}{' '}
               <span className={`num ${upside >= 0 ? 'text-up' : 'text-down'}`}>{formatPct(upside, true)}</span>
             </p>
           ) : null}
@@ -240,18 +267,22 @@ function EpsTable({ forecast }: { forecast: Forecast }) {
   return (
     <Table className="mt-4 w-full">
       <Table.ScrollContainer>
-        <Table.Content aria-label="一致预期每股收益" className="w-full">
+        <Table.Content aria-label={t('company.sections.consensusEps')} className="w-full">
           <Table.Header>
-            <Table.Column isRowHeader>年份</Table.Column>
-            <Table.Column>口径</Table.Column>
-            <Table.Column>每股收益</Table.Column>
+            <Table.Column isRowHeader>{t('company.sections.year')}</Table.Column>
+            <Table.Column>{t('company.sections.type')}</Table.Column>
+            <Table.Column>{t('company.sections.eps')}</Table.Column>
           </Table.Header>
           <Table.Body>
             {forecast.years.map((item) => (
               <Table.Row key={item.year}>
                 <Table.Cell className="num">{item.label ?? item.year}</Table.Cell>
                 <Table.Cell>
-                  {item.mark === 'A' ? '已披露' : item.mark === 'E' ? '一致预期' : item.mark || '—'}
+                  {item.mark === 'A'
+                    ? t('company.sections.reported')
+                    : item.mark === 'E'
+                      ? t('company.sections.consensus')
+                      : item.mark || '—'}
                 </Table.Cell>
                 <Table.Cell className="num">{item.eps == null ? '—' : item.eps.toFixed(2)}</Table.Cell>
               </Table.Row>
@@ -266,16 +297,26 @@ function EpsTable({ forecast }: { forecast: Forecast }) {
 /** 生意段末尾：公司基本信息 + 简介原文（经营范围是工商登记的套话，不再展示）。 */
 /** 生意段第一块：公司基本信息（代码和交易所顶部已有，不重复）。 */
 function CompanyFacts({ company }: { company: Company }) {
+  const en = useUsEnglish(company)
+  // 英文模式的美股：全称用 Nasdaq 英文名，所在地只有中文，不显示
+  const usEnglish = isEn() && company.kind === 'US'
+  const fullName = usEnglish
+    ? (en?.name ?? company.englishName)
+    : company.fullName && company.fullName !== company.name
+      ? company.fullName
+      : null
   return (
     <div className="mb-4">
-      <h3 className="m-0 text-sm font-semibold">基本信息</h3>
+      <h3 className="m-0 text-sm font-semibold">{t('company.sections.companyFacts')}</h3>
       <StatGrid
         items={[
-          { label: '全称', value: company.fullName && company.fullName !== company.name ? company.fullName : '—' },
-          { label: '成立', value: company.founded ?? '—' },
-          { label: '员工', value: company.employees ? formatPeople(company.employees) : '—' },
-          { label: '董事长', value: company.chairman ?? '—' },
-          { label: '所在地', value: company.region ?? '—' },
+          { label: t('company.sections.legalName'), value: fullName ?? '—' },
+          { label: t('company.sections.founded'), value: company.founded ?? '—' },
+          { label: t('company.sections.employees'), value: company.employees ? formatPeople(company.employees) : '—' },
+          { label: t('company.sections.chair'), value: company.chairman ?? '—' },
+          usEnglish
+            ? { label: 'Sector', value: en?.sector ?? '—' }
+            : { label: t('company.sections.location'), value: company.region ?? '—' },
         ]}
       />
     </div>
@@ -285,17 +326,21 @@ function CompanyFacts({ company }: { company: Company }) {
 /** 生意段末尾：简介原文。港美股的简介已经拆进了“一句话看懂”，这里不再重复。 */
 function CompanyIntro({ company }: { company: Company }) {
   const { data: insight } = useInsight(company)
+  // 英文模式的美股：简介已用 Nasdaq 英文原文放在“一句话看懂”里，中文译文不再显示
+  if (isEn() && company.kind === 'US') return null
   if (!company.profile || briefOf(company, insight).fromProfile) return null
   return (
     <div className="mt-5">
-      <h3 className="m-0 text-sm font-semibold">公司简介</h3>
+      <h3 className="m-0 text-sm font-semibold">{t('company.sections.about')}</h3>
       <Paragraph text={company.profile} />
     </div>
   )
 }
 
 function periodName(date: string): string {
-  const tail: Record<string, string> = { '03-31': '一季报', '06-30': '中报', '09-30': '三季报', '12-31': '年报' }
+  const tail: Record<string, string> = isEn()
+    ? { '03-31': 'Q1', '06-30': 'H1', '09-30': '9M', '12-31': 'annual' }
+    : { '03-31': '一季报', '06-30': '中报', '09-30': '三季报', '12-31': '年报' }
   return `${date.slice(0, 4)} ${tail[date.slice(5)] ?? date.slice(5)}`
 }
 
@@ -308,21 +353,24 @@ function DividendTable({ dividends, price }: { dividends: Dividend[]; price: num
   const total = paid.reduce((sum, item) => sum + item.perShare, 0)
   return (
     <div className="mt-4">
-      <h3 className="m-0 mb-1 text-sm font-semibold">最近的分红</h3>
+      <h3 className="m-0 mb-1 text-sm font-semibold">{t('company.sections.recentDividends')}</h3>
       {total > 0 && price ? (
         <p className="m-0 mb-2 text-xs text-muted">
-          近一年已除息 {paid.length} 次，合计每股 <span className="num">¥{total.toFixed(2)}</span>，按现价约{' '}
-          <span className="num">{formatPct(total / price)}</span>。
+          {t('company.sections.exDividendDatesPast', { length: paid.length })}
+          <span className="num">¥{total.toFixed(2)}</span>
+          {t('company.sections.perShareAbout')}
+          <span className="num">{formatPct(total / price)}</span>
+          {t('company.sections.currentPrice')}
         </p>
       ) : null}
       <Table className="w-full">
         <Table.ScrollContainer>
-          <Table.Content aria-label="最近的分红" className="w-full">
+          <Table.Content aria-label={t('company.sections.recentDividends')} className="w-full">
             <Table.Header>
-              <Table.Column isRowHeader>报告期</Table.Column>
-              <Table.Column>每股派现</Table.Column>
-              <Table.Column>除息日</Table.Column>
-              <Table.Column>进度</Table.Column>
+              <Table.Column isRowHeader>{t('company.sections.period')}</Table.Column>
+              <Table.Column>{t('company.sections.cashShare')}</Table.Column>
+              <Table.Column>{t('company.sections.exDate')}</Table.Column>
+              <Table.Column>{t('company.sections.status')}</Table.Column>
             </Table.Header>
             <Table.Body>
               {dividends.map((item) => (
@@ -347,29 +395,37 @@ function DividendTable({ dividends, price }: { dividends: Dividend[]; price: num
  */
 function MixView({ company }: { company: Company }) {
   const mix = company.mix as BusinessMix
+  const en = useUsEnglish(company)
   const { product, region } = mix
-  const note = mix.note ? (
+  const noteText = mix.note ? (isEn() ? englishMixNote(mix) : mix.note) : null
+  const note = noteText ? (
     <p className="m-0 mt-3 rounded-lg border border-warning/40 bg-warning/8 px-3 py-2 text-xs leading-relaxed text-foreground/85">
-      {mix.note}
+      {noteText}
     </p>
   ) : null
   return (
     <>
       <div className="grid gap-5 md:grid-cols-2">
-        {product ? <SegmentBars title="按业务" group={product} mix={mix} /> : null}
+        {product ? (
+          <SegmentBars title={t('company.sections.bySegment')} group={product} mix={mix} internal={mix.internal} />
+        ) : null}
         {region ? (
           <SegmentBars
-            title="按地区"
+            title={t('company.sections.byRegion')}
             group={region}
             mix={mix}
-            hint={product && region.date !== product.date ? '地区只在年报披露' : undefined}
+            hint={
+              product && region.date !== product.date
+                ? t('company.sections.regionsDisclosedAnnualReports')
+                : undefined
+            }
           />
         ) : null}
       </div>
       {note}
       {mix.history.length ? (
         <div className="mt-5">
-          <BusinessMap mix={{ ...mix, product: null, region: null }} companyName={company.name} />
+          <BusinessMap mix={{ ...mix, product: null, region: null }} companyName={companyName(company, en)} />
         </div>
       ) : null}
     </>
@@ -378,20 +434,30 @@ function MixView({ company }: { company: Company }) {
 
 const SEGMENT_PREVIEW = 8
 
+/** 服务端的提示是中文句子，英文模式按同样的含义重写 */
+function englishMixNote(mix: BusinessMix): string {
+  if (mix.internal) {
+    const extra = Math.round((mix.internal.gross / mix.internal.revenue - 1) * 100)
+    return `Segment revenues add up to ${extra}% more than consolidated revenue. The difference is inter-segment sales (e.g. one segment supplying another), which are eliminated on consolidation. Segments below are shown as reported, with the elimination listed separately.`
+  }
+  return 'The listed segments cover only part of total revenue; the rest is not broken out.'
+}
+
 function SegmentBars({
   title,
   group,
   mix,
   hint,
+  internal = null,
 }: {
   title: string
   group: SegmentGroup
   mix: BusinessMix
   hint?: string
+  /** 只有产品一侧会带内部交易（地区合计就是合并营收） */
+  internal?: BusinessMix['internal']
 }) {
   const money = mix.currency ?? ''
-  // 只有产品一侧会带内部交易（地区合计就是合并营收）
-  const internal = title === '按业务' ? mix.internal : null
   const [open, setOpen] = useState(false)
   // 产品系列现在列全了，默认先看前几项
   const shown = open ? group.items : group.items.slice(0, SEGMENT_PREVIEW)
@@ -399,19 +465,19 @@ function SegmentBars({
   return (
     <section>
       <p className="m-0 mb-2 text-xs text-muted">
-        <span className="font-medium text-foreground">{title}</span> · {group.period}
+        <span className="font-medium text-foreground">{title}</span> · {reportNameText(group.period)}
         {hint ? ` · ${hint}` : ''}
-        {internal ? ' · 占比按合并营收算' : ''}
+        {internal ? t('company.sections.sharesConsolidatedRevenue') : ''}
       </p>
       <ul className="m-0 list-none space-y-2.5 p-0">
         {shown.map((item, index) => (
           <li key={`${index}-${item.name}`} className={item.sub ? 'pl-4' : undefined}>
             <div className={`flex items-baseline justify-between gap-3 ${item.sub ? 'text-xs text-muted' : 'text-sm'}`}>
-              <span className="truncate">{item.sub ? `└ ${item.name}` : item.name}</span>
+              <span className="truncate">{item.sub ? `└ ${segmentName(item.name)}` : segmentName(item.name)}</span>
               <span className="num shrink-0 text-xs text-muted">
                 {item.revenue != null ? `${formatMoney(item.revenue, money)} · ` : ''}
                 <span className="text-foreground">{formatPct(item.ratio, false, item.ratio < 0.01 ? 1 : 0)}</span>
-                {item.margin != null ? ` · 毛利 ${formatPct(item.margin, false, 0)}` : ''}
+                {item.margin != null ? ` · ${t('company.sections.gm')} ${formatPct(item.margin, false, 0)}` : ''}
               </span>
             </div>
             <div className="mt-1 h-1.5 rounded-full bg-surface-secondary">
@@ -429,18 +495,18 @@ function SegmentBars({
               className="cursor-pointer border-0 bg-transparent p-0 text-xs text-accent hover:underline"
               onClick={() => setOpen((value) => !value)}
             >
-              {open ? '收起' : `展开其余 ${hidden} 项`}
+              {open ? t('company.sections.showLess') : t('company.sections.showMore', { hidden })}
             </button>
           </li>
         ) : null}
         {internal ? (
           <>
             <li className="flex items-baseline justify-between gap-3 border-t border-separator pt-2 text-sm text-muted">
-              <span>分部间抵消</span>
+              <span>{t('company.sections.interSegmentEliminations')}</span>
               <span className="num text-xs">−{formatMoney(internal.gross - internal.revenue, money)}</span>
             </li>
             <li className="flex items-baseline justify-between gap-3 text-sm font-medium">
-              <span>合并营收</span>
+              <span>{t('company.sections.consolidatedRevenue')}</span>
               <span className="num text-xs">{formatMoney(internal.revenue, money)}</span>
             </li>
           </>

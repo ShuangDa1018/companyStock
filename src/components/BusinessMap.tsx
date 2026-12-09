@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { BusinessMix, Segment, SegmentGroup } from '../../shared/types'
 import { useTheme } from '../hooks/useTheme'
-import { formatMoney, formatPct } from '../lib/format'
+import { segmentName } from '../lib/english'
+import { formatMoney, formatPct, reportNameText } from '../lib/format'
+import { t } from '../lib/i18n'
 
 const PRODUCT_COLORS = ['#2962ff', '#26a69a', '#ab47bc', '#ffa726', '#42a5f5', '#ef5350', '#66bb6a', '#78909c']
 const REGION_COLORS = ['#5c6bc0', '#26a69a', '#8d6e63', '#42a5f5', '#ec407a', '#7e57c2', '#78909c', '#ff7043']
@@ -64,10 +66,15 @@ function fit(ctx: CanvasRenderingContext2D, text: string, width: number): string
 }
 
 function describe(item: Segment, currency: string | null, marginPeriod: string | null, period: string): string {
-  const parts = [`${item.name}：占 ${formatPct(item.ratio)}`]
-  if (item.revenue != null) parts.push(`营收 ${formatMoney(item.revenue, currency)}`)
-  if (item.margin != null) parts.push(`毛利率 ${formatPct(item.margin)}${marginPeriod ? `（${marginPeriod}）` : ''}`)
-  return `${parts.join('，')}。口径 ${period}。`
+  const name = segmentName(item.name)
+  const parts = [t('businessMap.revenue', { name, ratio: formatPct(item.ratio) })]
+  if (item.revenue != null)
+    parts.push(t('businessMap.revenue2', { revenue: formatMoney(item.revenue, currency) }))
+  if (item.margin != null) {
+    const when = marginPeriod ? t('businessMap.marginPeriod', { period: reportNameText(marginPeriod) ?? marginPeriod }) : ''
+    parts.push(t('businessMap.grossMargin', { margin: formatPct(item.margin), when }))
+  }
+  return t('businessMap.summary', { summary: parts.join(t('common.comma')), period: reportNameText(period) ?? period })
 }
 
 function stack(items: Segment[], top: number, height: number, gap: number, min: number): { y: number; h: number }[] {
@@ -189,7 +196,7 @@ export function BusinessMap({ mix, companyName }: { mix: BusinessMix; companyNam
     let legendX = 0
     let legendRow = 0
     for (const name of legendNames) {
-      const w = 16 + ctx.measureText(name).width + 18
+      const w = 16 + ctx.measureText(segmentName(name)).width + 18
       if (legendX > 0 && legendX + w > width) {
         legendX = 0
         legendRow += 1
@@ -224,11 +231,19 @@ export function BusinessMap({ mix, companyName }: { mix: BusinessMix; companyNam
     ctx.fillStyle = palette.muted
     if (product) {
       ctx.textAlign = 'right'
-      ctx.fillText(fit(ctx, `按产品 · ${product.period}`, labelWidth + barW), productX + barW, 18)
+      ctx.fillText(
+        fit(ctx, `${t('businessMap.bySegment')} · ${reportNameText(product.period)}`, labelWidth + barW),
+        productX + barW,
+        18,
+      )
     }
     if (region) {
       ctx.textAlign = 'left'
-      ctx.fillText(fit(ctx, `按地区 · ${region.period}`, labelWidth + barW), regionX, 18)
+      ctx.fillText(
+        fit(ctx, `${t('businessMap.byRegion')} · ${reportNameText(region.period)}`, labelWidth + barW),
+        regionX,
+        18,
+      )
     }
     if (hasFlow) {
       ctx.textAlign = 'center'
@@ -237,7 +252,7 @@ export function BusinessMap({ mix, companyName }: { mix: BusinessMix; companyNam
       ctx.fillText(fit(ctx, companyName, narrow ? 120 : 200), coreX + coreW / 2, 18)
       ctx.font = `11px ${palette.mono}`
       ctx.fillStyle = palette.muted
-      ctx.fillText('营收', coreX + coreW / 2, 34)
+      ctx.fillText(t('businessMap.revenue3'), coreX + coreW / 2, 34)
 
       ctx.fillStyle = palette.ink
       ctx.fillRect(coreX, flowTop, coreW, flowHeight)
@@ -271,13 +286,16 @@ export function BusinessMap({ mix, companyName }: { mix: BusinessMix; companyNam
           item.margin == null
             ? ''
             : narrow
-              ? ` 毛利${formatPct(item.margin, false, 0)}`
-              : ` · 毛利 ${formatPct(item.margin, false, 0)}`
+              ? ` ${t('businessMap.gm')}${formatPct(item.margin, false, 0)}`
+              : ` · ${t('businessMap.gm')} ${formatPct(item.margin, false, 0)}`
         labels.push({
           want: slot.y + slot.h / 2,
           anchor: slot.y + slot.h / 2,
           color,
-          lines: slot.h >= 28 || !narrow ? [item.name, `${share}${money}${margin}`] : [`${share} ${item.name}`],
+          lines:
+            slot.h >= 28 || !narrow
+              ? [segmentName(item.name), `${share}${money}${margin}`]
+              : [`${share} ${segmentName(item.name)}`],
         })
         const text = describe(
           item,
@@ -332,7 +350,7 @@ export function BusinessMap({ mix, companyName }: { mix: BusinessMix; companyNam
       ctx.textBaseline = 'alphabetic'
       ctx.font = `11px ${palette.mono}`
       ctx.fillStyle = palette.muted
-      ctx.fillText('近几年产品结构 · 年报', 0, historyTop)
+      ctx.fillText(t('businessMap.segmentMixByYear'), 0, historyTop)
       const yearW = 58
       const barLeft = yearW
       const barWidth = width - yearW
@@ -371,7 +389,7 @@ export function BusinessMap({ mix, companyName }: { mix: BusinessMix; companyNam
         ctx.fillStyle = colors.get(item.name) ?? FALLBACK_COLOR
         ctx.fillRect(item.x, y - 5, 10, 10)
         ctx.fillStyle = palette.muted
-        ctx.fillText(item.name, item.x + 16, y)
+        ctx.fillText(segmentName(item.name), item.x + 16, y)
       }
     }
 
@@ -389,7 +407,9 @@ export function BusinessMap({ mix, companyName }: { mix: BusinessMix; companyNam
   }
 
   const lead = mix.product?.items[0] ?? mix.region?.items[0]
-  const summary = lead ? `营收占比最大的是${lead.name}（${formatPct(lead.ratio)}）。` : ''
+  const summary = lead
+    ? t('businessMap.largestShareRevenue', { name: segmentName(lead.name), ratio: formatPct(lead.ratio) })
+    : ''
 
   return (
     <figure className="m-0 mb-2" ref={wrapRef}>
@@ -397,13 +417,15 @@ export function BusinessMap({ mix, companyName }: { mix: BusinessMix; companyNam
         className="block w-full touch-pan-y"
         ref={canvasRef}
         role="img"
-        aria-label={`${companyName}的营收构成。${summary}`}
+        aria-label={t('businessMap.revenueBreakdown', { companyName, summary })}
         onPointerMove={locate}
         onPointerDown={locate}
         onPointerLeave={() => setActive(null)}
       />
       <figcaption className="mt-3 min-h-[2.6em] max-w-[68ch] text-xs text-muted">
-        {active ? active.text : `${summary}把指针移到色块上，可以看金额、占比和毛利率。`}
+        {active
+          ? active.text
+          : `${summary}${t('businessMap.hoverBlockSeeRevenue')}`}
       </figcaption>
     </figure>
   )

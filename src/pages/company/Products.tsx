@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Company } from '../../../shared/types'
+import { t } from '../../lib/i18n'
 
 const PREVIEW = 10
 
@@ -15,7 +16,7 @@ export function ProductFacts({ company }: { company: Company }) {
   const hidden = info.metrics.length - metrics.length
   return (
     <div className="mt-5">
-      <h3 className="m-0 mb-2 text-sm font-semibold">有哪些产品</h3>
+      <h3 className="m-0 mb-2 text-sm font-semibold">{t('company.products.products')}</h3>
       {info.names.length ? (
         <div className="flex flex-wrap gap-1.5">
           {info.names.map((name) => (
@@ -30,7 +31,9 @@ export function ProductFacts({ company }: { company: Company }) {
 
       {info.metrics.length ? (
         <>
-          <p className="m-0 mt-4 mb-1 text-xs text-muted">经营数据 · 每项取最新一期</p>
+          <p className="m-0 mt-4 mb-1 text-xs text-muted">
+            {t('company.products.operatingDataLatestPeriod')}
+          </p>
           <dl className="m-0 grid gap-x-6 sm:grid-cols-2">
             {metrics.map((item) => (
               <div
@@ -53,17 +56,17 @@ export function ProductFacts({ company }: { company: Company }) {
               className="mt-2 cursor-pointer border-0 bg-transparent p-0 text-xs text-accent hover:underline"
               onClick={() => setOpen((value) => !value)}
             >
-              {open ? '收起' : `展开其余 ${hidden} 项`}
+              {open ? t('company.products.showLess') : t('company.products.showMore', { hidden })}
             </button>
           ) : null}
         </>
       ) : null}
       <p className="m-0 mt-2 text-xs text-muted">
-        公司在定期报告中披露，经{' '}
+        {t('company.products.disclosedCompanyFilingsCompiled')}{' '}
         <a href={info.url} target="_blank" rel="noreferrer" className="text-accent hover:underline">
-          同花顺 F10
-        </a>{' '}
-        整理。
+          {t('company.products.10jqkaF10')}
+        </a>
+        {t('company.products.text')}
       </p>
     </div>
   )

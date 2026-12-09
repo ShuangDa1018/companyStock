@@ -2,7 +2,10 @@ import { Skeleton, Table } from '@heroui/react'
 import { useMemo, useState, type PointerEvent } from 'react'
 import { Link } from 'react-router-dom'
 import type { Company, Insight, Peer } from '../../../shared/types'
+import { companyName } from '../../lib/english'
 import { currencyName, formatAmount, formatMoney, formatMultiple, formatPct, formatYoY } from '../../lib/format'
+import { isEn, t } from '../../lib/i18n'
+import { usSymbolOf } from '../../lib/markets'
 import { useInsight } from './Profile'
 
 const RANK_ROWS = 8
@@ -10,12 +13,25 @@ const TABLE_ROWS = 12
 
 type Tip = { x: number; y: number; peer: Peer } | null
 
+/** 同行名称：英文模式下美股用 Nasdaq 英文名，没有时用代码；其余照旧 */
+function peerName(peer: Peer): string {
+  return isEn() && usSymbolOf(peer.secid) ? (peer.nameEn ?? peer.code) : peer.name
+}
+
+/** 行业名：Nasdaq 分类在 code 里带英文原名（nasdaq:Semiconductors），英文模式直接用 */
+function boardName(board: NonNullable<Insight['board']>): string {
+  if (isEn() && board.code.startsWith('nasdaq:')) return board.code.slice('nasdaq:'.length)
+  return board.name
+}
+
 /** 对手与行业位置：市值座次、定位图、同行表。 */
 export function PeerSection({ company }: { company: Company }) {
   const { data: insight, loading, error } = useInsight(company)
   if (loading && !insight) return <Skeleton className="h-64 rounded-xl" />
   if (error || !insight || insight.peers.length < 2) {
-    return <p className="m-0 text-sm text-muted">没有拿到这家公司的同行数据。</p>
+    return (
+      <p className="m-0 text-sm text-muted">{t('company.peers.noPeerDataCompany')}</p>
+    )
   }
   return (
     <div className="space-y-5">
@@ -35,11 +51,19 @@ function Intro({ company, insight }: { company: Company; insight: Insight }) {
   if (board) {
     parts.push(
       board.broad
-        ? `美股数据源只有大类板块。下面是「${board.name}」板块里市值靠前的公司，不全是直接对手，适合看体量和估值的相对位置。`
-        : `同行按${board.source}取「${board.name}」，共 ${insight.peerTotal ?? insight.peers.length} 家。`,
+        ? t('company.peers.broadSector', { board: boardName(board) })
+        : t('company.peers.peerSource', {
+            source: board.source,
+            board: boardName(board),
+            peerTotal: insight.peerTotal ?? insight.peers.length,
+            note: board.code.startsWith('nasdaq:') ? t('company.peers.nasdaqClassification') : '',
+          }),
     )
   }
-  if (insight.rank != null) parts.push(`${company.name}的市值排第 ${insight.rank}。`)
+  if (insight.rank != null)
+    parts.push(
+      t('company.peers.ranksByMarketCap', { name: companyName(company), rank: insight.rank }),
+    )
   const self = insight.peers.find((peer) => peer.self)
   const others = insight.peers.filter((peer) => !peer.self && peer.pe != null && peer.pe > 0)
   if (self?.pe != null && self.pe > 0 && others.length >= 3) {
@@ -48,8 +72,13 @@ function Intro({ company, insight }: { company: Company; insight: Insight }) {
     const gap = self.pe / median - 1
     parts.push(
       Math.abs(gap) < 0.1
-        ? `滚动市盈率 ${self.pe.toFixed(1)} 倍，和盈利同行的中位数 ${median.toFixed(1)} 倍差不多。`
-        : `滚动市盈率 ${self.pe.toFixed(1)} 倍，比盈利同行的中位数 ${median.toFixed(1)} 倍${gap > 0 ? '贵' : '便宜'} ${formatPct(Math.abs(gap), false, 0)}。`,
+        ? t('company.peers.peNearMedian', { pe: self.pe.toFixed(1), median: median.toFixed(1) })
+        : t('company.peers.peVsMedian', {
+            pe: self.pe.toFixed(1),
+            median: median.toFixed(1),
+            direction: gap > 0 ? t('company.peers.pricier') : t('company.peers.cheaper'),
+            gap: formatPct(Math.abs(gap), false, 0),
+          }),
     )
   }
   return <p className="m-0 max-w-[72ch] text-sm leading-relaxed text-foreground/90">{parts.join('')}</p>
@@ -73,9 +102,12 @@ function RankBars({ insight, currency }: { insight: Insight; currency: string })
         to={`/c/${peer.secid}`}
         className={`truncate text-sm no-underline hover:text-link ${peer.self ? 'font-semibold text-foreground' : 'text-foreground/85'}`}
       >
-        {peer.name}
+        {peerName(peer)}
       </Link>
-      <div className="h-3" title={`${peer.name} 市值 ${formatMoney(peer.marketCap, currency)}`}>
+      <div
+        className="h-3"
+        title={`${peerName(peer)} ${t('company.peers.marketCap')} ${formatMoney(peer.marketCap, currency)}`}
+      >
         <div
           className="h-3 rounded-r"
           style={{
@@ -91,8 +123,11 @@ function RankBars({ insight, currency }: { insight: Insight; currency: string })
   return (
     <figure className="m-0">
       <figcaption className="mb-2 flex items-baseline justify-between text-sm font-medium">
-        <span>市值座次</span>
-        <span className="text-[11px] font-normal text-muted">单位：{currencyName(currency) || currency}</span>
+        <span>{t('company.peers.marketCapRanking')}</span>
+        <span className="text-[11px] font-normal text-muted">
+          {t('company.peers.currency')}
+          {currencyName(currency) || currency}
+        </span>
       </figcaption>
       <ol className="m-0 list-none p-0">
         {rows.top.map((row) => (
@@ -208,9 +243,11 @@ function PositionMap({ insight, currency }: { insight: Insight; currency: string
 
   return (
     <figure className="m-0">
-      <figcaption className="mb-1 text-sm font-medium">行业定位：增长 × 赚钱能力</figcaption>
+      <figcaption className="mb-1 text-sm font-medium">
+        {t('company.peers.industryPositionGrowthProfitability')}
+      </figcaption>
       <p className="m-0 mb-2 text-xs text-muted">
-        横轴营收同比，纵轴净利率，圆越大市值越高；虚线是同行中位数。口径为各家最新报告期。
+        {t('company.peers.xAxisRevenueGrowth')}
       </p>
       <div className="relative">
         <svg
@@ -219,42 +256,48 @@ function PositionMap({ insight, currency }: { insight: Insight; currency: string
           role="img"
           aria-label={
             self
-              ? `定位图：${self.name}营收同比 ${formatPct(self.revenueGrowth, true)}，净利率 ${formatPct(self.netMargin)}；同行中位数分别为 ${formatPct(model.medX, true)} 和 ${formatPct(model.medY)}。`
-              : '同行定位图'
+              ? t('company.peers.positionChartLabel', {
+                  name: peerName(self),
+                  revenueGrowth: formatPct(self.revenueGrowth, true),
+                  netMargin: formatPct(self.netMargin),
+                  medX: formatPct(model.medX, true),
+                  medY: formatPct(model.medY),
+                })
+              : t('company.peers.peerPositionChart')
           }
           onPointerLeave={() => setTip(null)}
         >
-          {model.yTicks.map((t) => (
-            <g key={`y${t}`}>
-              <line x1={PAD.left} x2={W - PAD.right} y1={sy(t)} y2={sy(t)} stroke="var(--separator)" />
+          {model.yTicks.map((tick) => (
+            <g key={`y${tick}`}>
+              <line x1={PAD.left} x2={W - PAD.right} y1={sy(tick)} y2={sy(tick)} stroke="var(--separator)" />
               <text
                 x={PAD.left - 6}
-                y={sy(t)}
+                y={sy(tick)}
                 dy="0.32em"
                 textAnchor="end"
                 fontSize="11"
                 fill="var(--muted)"
                 className="num"
               >
-                {formatPct(t, false, 0)}
+                {formatPct(tick, false, 0)}
               </text>
             </g>
           ))}
-          {model.xTicks.map((t) => (
+          {model.xTicks.map((tick) => (
             <text
-              key={`x${t}`}
-              x={sx(t)}
+              key={`x${tick}`}
+              x={sx(tick)}
               y={H - PAD.bottom + 16}
               textAnchor="middle"
               fontSize="11"
               fill="var(--muted)"
               className="num"
             >
-              {formatPct(t, true, 0)}
+              {formatPct(tick, true, 0)}
             </text>
           ))}
           <text x={(PAD.left + W - PAD.right) / 2} y={H - 6} textAnchor="middle" fontSize="11" fill="var(--muted)">
-            营收同比 →
+            {t('company.peers.revenueYoy')}
           </text>
           <text
             transform={`translate(12 ${(PAD.top + H - PAD.bottom) / 2}) rotate(-90)`}
@@ -262,7 +305,7 @@ function PositionMap({ insight, currency }: { insight: Insight; currency: string
             fontSize="11"
             fill="var(--muted)"
           >
-            净利率 →
+            {t('company.peers.netMargin')}
           </text>
           <line
             x1={sx(model.medX)}
@@ -322,7 +365,7 @@ function PositionMap({ insight, currency }: { insight: Insight; currency: string
                     stroke="var(--surface)"
                     strokeWidth={3}
                   >
-                    {peer.name}
+                    {peerName(peer)}
                   </text>
                 ) : null}
               </g>
@@ -339,20 +382,24 @@ function PositionMap({ insight, currency }: { insight: Insight; currency: string
               transform: tip.x > 360 ? 'translateX(calc(-100% - 24px))' : undefined,
             }}
           >
-            <p className="m-0 mb-1 text-sm font-medium">{tip.peer.name}</p>
-            <TipRow label="营收同比" value={formatPct(tip.peer.revenueGrowth, true)} />
-            <TipRow label="净利率" value={formatPct(tip.peer.netMargin)} />
-            <TipRow label="市值" value={formatMoney(tip.peer.marketCap, currency)} />
-            <TipRow label="市盈率" value={formatMultiple(tip.peer.pe)} />
-            {outside(tip.peer) ? <p className="m-0 mt-1 text-muted">数值超出坐标范围，点压在边缘</p> : null}
+            <p className="m-0 mb-1 text-sm font-medium">{peerName(tip.peer)}</p>
+            <TipRow label={t('company.peers.revenueYoy2')} value={formatPct(tip.peer.revenueGrowth, true)} />
+            <TipRow label={t('company.peers.netMargin2')} value={formatPct(tip.peer.netMargin)} />
+            <TipRow label={t('company.peers.marketCap2')} value={formatMoney(tip.peer.marketCap, currency)} />
+            <TipRow label={t('company.peers.pE')} value={formatMultiple(tip.peer.pe)} />
+            {outside(tip.peer) ? (
+              <p className="m-0 mt-1 text-muted">
+                {t('company.peers.valueOffChartDot')}
+              </p>
+            ) : null}
           </div>
         ) : null}
       </div>
       <ul className="m-0 mt-1 grid list-none grid-cols-2 gap-x-4 gap-y-0.5 p-0 text-[11px] text-muted sm:grid-cols-4">
-        <li>↗ 右上：增长快、利润厚</li>
-        <li>↖ 左上：增长慢、利润厚</li>
-        <li>↘ 右下：增长快、利润薄</li>
-        <li>↙ 左下：增长慢、利润薄</li>
+        <li>{t('company.peers.topRightFastGrowth')}</li>
+        <li>{t('company.peers.topLeftSlowGrowth')}</li>
+        <li>{t('company.peers.bottomRightFastGrowth')}</li>
+        <li>{t('company.peers.bottomLeftSlowGrowth')}</li>
       </ul>
     </figure>
   )
@@ -377,26 +424,28 @@ function PeerTable({ insight, currency }: { insight: Insight; currency: string }
   const cols = [
     {
       key: 'cap',
-      label: `市值（${currencyName(currency) || currency}）`,
+      label: t('company.peers.marketCapIn', { currency: isEn() ? currency : currencyName(currency) || currency }),
       value: (p: Peer) => formatAmount(p.marketCap),
     },
-    { key: 'pe', label: '市盈率', value: (p: Peer) => (p.pe != null && p.pe < 0 ? '亏损' : formatMultiple(p.pe)) },
+    { key: 'pe', label: t('company.peers.pE'), value: (p: Peer) => formatMultiple(p.pe) },
     // 美股同行数据源不给市净率，整列为空时不显示
     ...(rows.some((p) => p.pb != null)
-      ? [{ key: 'pb', label: '市净率', value: (p: Peer) => formatMultiple(p.pb) }]
+      ? [{ key: 'pb', label: t('company.peers.pB'), value: (p: Peer) => formatMultiple(p.pb) }]
       : []),
-    ...(growth ? [{ key: 'g', label: '营收同比', value: (p: Peer) => formatYoY(p.revenueGrowth) }] : []),
-    ...(margin ? [{ key: 'm', label: '净利率', value: (p: Peer) => formatPct(p.netMargin) }] : []),
-    ...(roe ? [{ key: 'roe', label: '净资产收益率', value: (p: Peer) => formatPct(p.roe) }] : []),
+    ...(growth
+      ? [{ key: 'g', label: t('company.peers.revenueYoy2'), value: (p: Peer) => formatYoY(p.revenueGrowth) }]
+      : []),
+    ...(margin ? [{ key: 'm', label: t('company.peers.netMargin2'), value: (p: Peer) => formatPct(p.netMargin) }] : []),
+    ...(roe ? [{ key: 'roe', label: t('company.peers.roe'), value: (p: Peer) => formatPct(p.roe) }] : []),
   ]
   return (
     <div>
-      <p className="m-0 mb-2 text-sm font-medium">同行对比</p>
+      <p className="m-0 mb-2 text-sm font-medium">{t('company.peers.peerComparison')}</p>
       <Table className="w-full">
         <Table.ScrollContainer>
-          <Table.Content aria-label="同行对比" className="w-full min-w-[520px]">
+          <Table.Content aria-label={t('company.peers.peerComparison')} className="w-full min-w-[520px]">
             <Table.Header>
-              <Table.Column isRowHeader>公司</Table.Column>
+              <Table.Column isRowHeader>{t('company.peers.company')}</Table.Column>
               {cols.map((col) => (
                 <Table.Column key={col.key} className="text-right">
                   {col.label}
@@ -411,7 +460,7 @@ function PeerTable({ insight, currency }: { insight: Insight; currency: string }
                       to={`/c/${peer.secid}`}
                       className={`no-underline hover:text-link ${peer.self ? 'font-semibold text-foreground' : 'text-foreground'}`}
                     >
-                      {peer.name}
+                      {peerName(peer)}
                     </Link>
                   </Table.Cell>
                   {cols.map((col) => (
@@ -425,7 +474,11 @@ function PeerTable({ insight, currency }: { insight: Insight; currency: string }
           </Table.Content>
         </Table.ScrollContainer>
       </Table>
-      {roe ? <p className="m-0 mt-2 text-[11px] text-muted">净资产收益率已按报告期年化。市盈率为滚动口径。</p> : null}
+      {roe ? (
+        <p className="m-0 mt-2 text-[11px] text-muted">
+          {t('company.peers.roeAnnualizedPartialYear')}
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -475,17 +528,26 @@ export function PeerPeBars({ company }: { company: Company }) {
   const priced = others.filter((peer) => peer.pe != null && peer.pe > 0)
   const skipped = others.length - priced.length
   const rows: { key: string; name: string; pe: number | null; kind: 'self' | 'median' | 'peer'; secid?: string }[] = [
-    { key: 'self', name: company.name, pe: company.pe, kind: 'self' },
-    { key: 'median', name: `同行中位（${medians.count} 家）`, pe: medians.pe, kind: 'median' },
-    ...priced
-      .slice(0, 5)
-      .map((peer) => ({ key: peer.secid, name: peer.name, pe: peer.pe, kind: 'peer' as const, secid: peer.secid })),
+    { key: 'self', name: companyName(company), pe: company.pe, kind: 'self' },
+    {
+      key: 'median',
+      name: t('company.peers.peerMedian', { count: medians.count }),
+      pe: medians.pe,
+      kind: 'median',
+    },
+    ...priced.slice(0, 5).map((peer) => ({
+      key: peer.secid,
+      name: peerName(peer),
+      pe: peer.pe,
+      kind: 'peer' as const,
+      secid: peer.secid,
+    })),
   ]
   const positive = rows.map((row) => row.pe).filter((pe): pe is number => pe != null && pe > 0)
   const limit = Math.min(Math.max(...positive), medians.pe * 3)
   return (
     <figure className="m-0 mt-4">
-      <figcaption className="mb-2 text-sm font-medium">市盈率和同行比</figcaption>
+      <figcaption className="mb-2 text-sm font-medium">{t('company.peers.pEVsPeers')}</figcaption>
       <ul className="m-0 list-none p-0">
         {rows.map((row) => {
           const pe = row.pe
@@ -515,7 +577,7 @@ export function PeerPeBars({ company }: { company: Company }) {
                 ) : null}
               </div>
               <span className="num text-right text-xs text-muted">
-                {pe != null && pe < 0 ? '亏损' : formatMultiple(pe)}
+                {formatMultiple(pe)}
                 {over ? ' ›' : ''}
               </span>
             </li>
@@ -523,8 +585,9 @@ export function PeerPeBars({ company }: { company: Company }) {
         })}
       </ul>
       <p className="m-0 mt-1 text-[11px] text-muted">
-        滚动市盈率，按市值列前几家同行{skipped > 0 ? `，其中 ${skipped} 家亏损或无数据未列出` : ''}。超过中位数 3
-        倍的柱压在轴尾并标 ›。
+        {t('company.peers.peBarsCaption', {
+          skippedNote: skipped > 0 ? t('company.peers.skippedNote', { skipped }) : '',
+        })}
       </p>
     </figure>
   )
@@ -535,14 +598,16 @@ export function PeerCompare({ company }: { company: Company }) {
   const medians = usePeerMedians(company)
   if (!medians) return null
   const rows = [
-    { label: '营收同比', self: company.revenueGrowth, peer: medians.revenueGrowth, signed: true },
-    { label: '净利率', self: company.netMargin, peer: medians.netMargin, signed: false },
-    { label: '净资产收益率', self: company.roe, peer: medians.roe, signed: false },
+    { label: t('company.peers.revenueYoy2'), self: company.revenueGrowth, peer: medians.revenueGrowth, signed: true },
+    { label: t('company.peers.netMargin2'), self: company.netMargin, peer: medians.netMargin, signed: false },
+    { label: t('company.peers.roe'), self: company.roe, peer: medians.roe, signed: false },
   ].filter((row) => row.self != null && row.peer != null)
   if (!rows.length) return null
   return (
     <div className="mt-4 rounded-lg bg-surface-secondary p-3">
-      <p className="m-0 mb-2 text-xs text-muted">和同行中位数比（{medians.count} 家）</p>
+      <p className="m-0 mb-2 text-xs text-muted">
+        {t('company.peers.vsPeerMedianPeers', { count: medians.count })}
+      </p>
       <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-3">
         {rows.map((row) => {
           const diff = (row.self as number) - (row.peer as number)
@@ -555,7 +620,10 @@ export function PeerCompare({ company }: { company: Company }) {
                 <span className="text-muted"> vs {formatPct(row.peer, row.signed)}</span>
               </p>
               <p className={`m-0 text-[11px] ${better ? 'text-success' : 'text-warning'}`}>
-                {better ? '高于' : '低于'}同行 {(Math.abs(diff) * 100).toFixed(1)} 个百分点
+                {t('company.peers.ptsVsPeers', {
+                  direction: better ? t('company.peers.above') : t('company.peers.below'),
+                  diff: (Math.abs(diff) * 100).toFixed(1),
+                })}
               </p>
             </li>
           )

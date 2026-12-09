@@ -6,6 +6,8 @@ import { SearchBox } from '../../components/SearchBox'
 import { useDocumentTitle } from '../../hooks/misc'
 import { useApi } from '../../hooks/useApi'
 import { api } from '../../lib/api'
+import { currencyName } from '../../lib/format'
+import { isEn, locale, t } from '../../lib/i18n'
 import { optionsPath, usMarketOpen } from '../../lib/markets'
 import { GammaWall } from './GammaWall'
 
@@ -13,8 +15,12 @@ type View = 'quote' | 'greeks' | 'gex'
 
 type Column = {
   key: string
-  zh: string
-  en: string
+  /** 列名（读的时候按当前语言取） */
+  label: () => string
+  /** 中文模式下注在列名下的英文缩写 */
+  term?: string
+  /** 希腊字母符号，两种语言都显示 */
+  symbol?: string
   /** 指向期权知识库的条目 */
   concept?: string
   get: (q: OptionQuote) => string
@@ -27,36 +33,50 @@ const pct = (value: number | null) => (value == null ? '—' : `${(value * 100).
 
 const COLUMNS: Record<'quote' | 'greeks', Column[]> = {
   quote: [
-    { key: 'last', zh: '最新', en: 'Last', concept: 'premium', get: (q) => fixed(2)(q.last) },
-    { key: 'change', zh: '涨跌', en: 'Chg', get: (q) => signed(q.change) },
-    { key: 'bid', zh: '买价', en: 'Bid', get: (q) => fixed(2)(q.bid) },
-    { key: 'ask', zh: '卖价', en: 'Ask', get: (q) => fixed(2)(q.ask) },
-    { key: 'volume', zh: '成交量', en: 'Vol', get: (q) => count(q.volume) },
-    { key: 'oi', zh: '持仓量', en: 'OI', get: (q) => count(q.openInterest) },
+    { key: 'last', label: () => t('options.chain.col.last'), term: 'Last', concept: 'premium', get: (q) => fixed(2)(q.last) },
+    { key: 'change', label: () => t('options.chain.col.change'), term: 'Chg', get: (q) => signed(q.change) },
+    { key: 'bid', label: () => t('options.chain.col.bid'), term: 'Bid', get: (q) => fixed(2)(q.bid) },
+    { key: 'ask', label: () => t('options.chain.col.ask'), term: 'Ask', get: (q) => fixed(2)(q.ask) },
+    { key: 'volume', label: () => t('options.chain.col.volume'), term: 'Vol', get: (q) => count(q.volume) },
+    { key: 'oi', label: () => t('options.chain.col.openInterest'), term: 'OI', get: (q) => count(q.openInterest) },
   ],
   greeks: [
-    { key: 'iv', zh: 'IV', en: 'σ', concept: 'implied-vol', get: (q) => pct(q.iv) },
-    { key: 'delta', zh: 'Delta', en: 'Δ', concept: 'delta', get: (q) => fixed(3)(q.delta) },
-    { key: 'gamma', zh: 'Gamma', en: 'Γ', concept: 'gamma', get: (q) => fixed(4)(q.gamma) },
-    { key: 'theta', zh: 'Theta', en: 'Θ', concept: 'theta', get: (q) => fixed(3)(q.theta) },
-    { key: 'vega', zh: 'Vega', en: 'ν', concept: 'vega', get: (q) => fixed(3)(q.vega) },
+    { key: 'iv', label: () => 'IV', symbol: 'σ', concept: 'implied-vol', get: (q) => pct(q.iv) },
+    { key: 'delta', label: () => 'Delta', symbol: 'Δ', concept: 'delta', get: (q) => fixed(3)(q.delta) },
+    { key: 'gamma', label: () => 'Gamma', symbol: 'Γ', concept: 'gamma', get: (q) => fixed(4)(q.gamma) },
+    { key: 'theta', label: () => 'Theta', symbol: 'Θ', concept: 'theta', get: (q) => fixed(3)(q.theta) },
+    { key: 'vega', label: () => 'Vega', symbol: 'ν', concept: 'vega', get: (q) => fixed(3)(q.vega) },
   ],
 }
 
 const MONTH_ZH: Record<string, number> = {
-  January: 1, February: 2, March: 3, April: 4, May: 5, June: 6,
-  July: 7, August: 8, September: 9, October: 10, November: 11, December: 12,
+  January: 1,
+  February: 2,
+  March: 3,
+  April: 4,
+  May: 5,
+  June: 6,
+  July: 7,
+  August: 8,
+  September: 9,
+  October: 10,
+  November: 11,
+  December: 12,
 }
 
-/** "December 2026" → "26年12月" */
+/** "December 2026" → "26年12月"；英文模式 → "Dec 2026" */
 function monthLabel(label: string): string {
   const [name, year] = label.split(' ')
+  if (isEn()) return name && year ? `${name.slice(0, 3)} ${year}` : label
   return MONTH_ZH[name] && year ? `${year.slice(2)}年${MONTH_ZH[name]}月` : label
 }
 
-/** "2026-12-18" → "12月18日" */
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** "2026-12-18" → "12月18日"；英文模式 → "Dec 18" */
 function dayLabel(date: string): string {
   const [, m, d] = date.split('-')
+  if (isEn()) return `${MONTH_SHORT[Number(m) - 1] ?? m} ${Number(d)}`
   return `${Number(m)}月${Number(d)}日`
 }
 
@@ -70,7 +90,7 @@ export default function OptionChainPage() {
   const { data, error, loading, refreshing, updatedAt, reload } = useApi<OptionChain>(api.options(symbol, month), {
     refreshMs: marketOpen ? REFRESH_MS : null,
   })
-  useDocumentTitle(`${symbol} 期权链`)
+  useDocumentTitle(`${symbol} ${t('options.chain.optionChain')}`)
 
   const pick = (key: 'm' | 'e', value: string) => {
     const next = new URLSearchParams(params)
@@ -79,7 +99,7 @@ export default function OptionChainPage() {
     setParams(next, { replace: true })
   }
 
-  // 搜索接口里能找到这只股票时，给出回到公司页的链接和中文名
+  // 搜索接口里能找到这只股票时，给出回到公司页的链接和中文名（英文模式下不显示中文名）
   const lookup = useApi<{ hits: SearchHit[] }>(api.search(symbol))
   const company = lookup.data?.hits.find((hit) => hit.kind === 'US' && hit.code === symbol)
 
@@ -91,22 +111,30 @@ export default function OptionChainPage() {
         <div>
           <div className="flex items-baseline gap-3">
             <h1 className="num m-0 text-3xl font-semibold tracking-tight sm:text-4xl">{symbol}</h1>
-            <span className="text-sm text-muted">{company?.name ?? '期权链'}</span>
+            <span className="text-sm text-muted">
+              {isEn() || !company?.name ? t('options.chain.optionChainSubtitle') : company.name}
+            </span>
             {company ? (
               <Link to={`/c/${company.secid}`} className="text-sm text-link no-underline hover:underline">
-                公司研究 →
+                {t('options.chain.companyResearch')}
               </Link>
             ) : null}
           </div>
           {data ? (
             <p className="m-0 mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-muted">
               <span>
-                标的现价 <span className="num text-lg font-semibold text-foreground">{fixed(2)(data.underlying)}</span> 美元
+                {t('options.chain.underlying')}{' '}
+                <span className="num text-lg font-semibold text-foreground">
+                  {isEn() ? `$${fixed(2)(data.underlying)}` : fixed(2)(data.underlying)}
+                </span>
+                {isEn() ? null : ` ${currencyName('USD')}`}
               </span>
-              {data.asOf ? <span>报价时间 {data.asOf}（美东）</span> : null}
+              {data.asOf ? <span>{t('options.chain.asEt', { asOf: data.asOf })}</span> : null}
             </p>
           ) : null}
-          {data ? <LiveStatus open={marketOpen} refreshing={refreshing} updatedAt={updatedAt} onReload={reload} /> : null}
+          {data ? (
+            <LiveStatus open={marketOpen} refreshing={refreshing} updatedAt={updatedAt} onReload={reload} />
+          ) : null}
         </div>
         <div className="flex w-full lg:w-auto lg:justify-end">
           <SearchBox target="options" size="compact" />
@@ -118,25 +146,30 @@ export default function OptionChainPage() {
         <Card className="mt-8">
           <Card.Content className="py-10 text-center">
             <p className="m-0 text-base font-medium">{error}</p>
-            <p className="m-0 mt-2 text-sm text-muted">确认代码是美股或美股 ETF（例如 AAPL、SPY），或换一个试试。</p>
+            <p className="m-0 mt-2 text-sm text-muted">
+              {t('options.chain.makeSureSymbolUs')}
+            </p>
           </Card.Content>
         </Card>
       ) : null}
 
       {data ? (
         <>
-          <PillRow label="到期月份">
+          <PillRow label={t('options.chain.expirationMonth')}>
             {data.months.map((item) => (
               <Pill key={item.value} active={item.value === data.month} onPress={() => pick('m', item.value)}>
                 {monthLabel(item.label)}
               </Pill>
             ))}
           </PillRow>
-          <PillRow label="到期日 Expiration">
+          <PillRow label={t('options.chain.expiration')}>
             {data.expiries.map((item) => (
               <Pill key={item.date} active={item.date === expiry?.date} onPress={() => pick('e', item.date)}>
                 {dayLabel(item.date)}
-                <span className="num ml-1.5 text-[11px] opacity-60">{item.days}天</span>
+                <span className="num ml-1.5 text-[11px] opacity-60">
+                  {item.days}
+                  {t('options.chain.d')}
+                </span>
               </Pill>
             ))}
           </PillRow>
@@ -155,9 +188,7 @@ export default function OptionChainPage() {
             />
           ) : null}
           <p className="mt-6 text-xs leading-relaxed text-muted">
-            报价、成交量和持仓量来自 Nasdaq 公开数据，延迟约 15 分钟。IV 与希腊字母由本站用 Black-Scholes
-            模型按买卖中间价推算：无风险利率按 {(data.rate * 100).toFixed(0)}% 计，标的价取平值附近的认购-认沽平价，
-            按欧式期权近似，仅供理解概念，不构成交易建议。
+            {t('options.chain.quotesVolumeOpenInterest', { value: (data.rate * 100).toFixed(0) })}
           </p>
         </>
       ) : null}
@@ -202,41 +233,51 @@ function Summary({ expiry, spot, atm }: { expiry: OptionExpiry; spot: number; at
   const callVol = total((row) => row.call.volume)
   const putVol = total((row) => row.put.volume)
 
-  const items: { zh: string; en: string; value: string; hint: string; concept?: string }[] = [
-    { zh: '平值 IV', en: 'ATM IV', value: pct(atmIv), hint: '最接近现价那一档的隐含波动率', concept: 'implied-vol' },
+  // term 是英文术语，中文模式注在名称旁
+  const items: { label: string; term: string; value: string; hint: string; concept?: string }[] = [
     {
-      zh: '预期波动',
-      en: 'Expected Move',
+      label: t('options.chain.atmIv'),
+      term: 'ATM IV',
+      value: pct(atmIv),
+      hint: t('options.chain.impliedVolatilityAtStrike'),
+      concept: 'implied-vol',
+    },
+    {
+      label: t('options.chain.expectedMove'),
+      term: 'Expected Move',
       value: move == null ? '—' : `±${move.toFixed(2)}`,
-      hint: move == null ? '' : `到期前约 68% 概率落在 ${(spot - move).toFixed(0)}–${(spot + move).toFixed(0)}`,
+      hint:
+        move == null
+          ? ''
+          : t('options.chain.68ChanceFinishingBetween', { value: (spot - move).toFixed(0), value2: (spot + move).toFixed(0) }),
     },
     {
-      zh: '认沽/认购 持仓比',
-      en: 'Put/Call OI',
+      label: t('options.chain.putCallOi'),
+      term: 'Put/Call OI',
       value: callOi ? (putOi / callOi).toFixed(2) : '—',
-      hint: `认购 ${callOi.toLocaleString('en-US')} · 认沽 ${putOi.toLocaleString('en-US')}`,
+      hint: t('options.chain.callsPuts', { value: callOi.toLocaleString('en-US'), value2: putOi.toLocaleString('en-US') }),
     },
     {
-      zh: '认沽/认购 成交比',
-      en: 'Put/Call Vol',
+      label: t('options.chain.putCallVolume'),
+      term: 'Put/Call Vol',
       value: callVol ? (putVol / callVol).toFixed(2) : '—',
-      hint: `今日成交 ${(callVol + putVol).toLocaleString('en-US')} 张`,
+      hint: t('options.chain.contractsTradedToday', { value: (callVol + putVol).toLocaleString('en-US') }),
     },
   ]
 
   return (
     <dl className="m-0 mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border lg:grid-cols-4">
       {items.map((item) => (
-        <div key={item.en} className="bg-surface px-4 py-3">
+        <div key={item.term} className="bg-surface px-4 py-3">
           <dt className="text-xs text-muted">
             {item.concept ? (
               <Link to={optionsPath.learn(item.concept)} className="text-muted no-underline hover:text-accent">
-                {item.zh}
+                {item.label}
               </Link>
             ) : (
-              item.zh
+              item.label
             )}
-            <span className="ml-1.5 font-mono text-[10px] opacity-70">{item.en}</span>
+            {isEn() ? null : <span className="ml-1.5 font-mono text-[10px] opacity-70">{item.term}</span>}
           </dt>
           <dd className="num m-0 mt-1 text-xl font-semibold">{item.value}</dd>
           {item.hint ? <dd className="m-0 mt-0.5 text-[11px] text-muted">{item.hint}</dd> : null}
@@ -273,7 +314,11 @@ function ChainView({
   const split = expiry.rows.findIndex((row) => row.strike > spot)
   const pivot = split === -1 ? expiry.rows.length : split
   const atm = useMemo(
-    () => expiry.rows.reduce<OptionRow | undefined>((best, row) => (!best || Math.abs(row.strike - spot) < Math.abs(best.strike - spot) ? row : best), undefined),
+    () =>
+      expiry.rows.reduce<OptionRow | undefined>(
+        (best, row) => (!best || Math.abs(row.strike - spot) < Math.abs(best.strike - spot) ? row : best),
+        undefined,
+      ),
     [expiry, spot],
   )
   const start = all ? 0 : Math.max(0, pivot - NEAR)
@@ -281,18 +326,23 @@ function ChainView({
   const rows = expiry.rows.slice(start, end)
   const hidden = expiry.rows.length - rows.length
 
-  const head = (column: Column) => (
-    <span className="inline-flex flex-col items-end leading-tight">
-      {column.concept ? (
-        <Link to={optionsPath.learn(column.concept)} className="text-muted no-underline hover:text-accent">
-          {column.zh}
-        </Link>
-      ) : (
-        column.zh
-      )}
-      <span className="font-mono text-[10px] font-normal opacity-60">{column.en}</span>
-    </span>
-  )
+  const head = (column: Column) => {
+    // 希腊字母列两种语言都显示名称 + 符号；报价列中文模式在下面注英文缩写
+    const main = column.label()
+    const sub = column.symbol ?? (isEn() ? null : column.term)
+    return (
+      <span className="inline-flex flex-col items-end leading-tight">
+        {column.concept ? (
+          <Link to={optionsPath.learn(column.concept)} className="text-muted no-underline hover:text-accent">
+            {main}
+          </Link>
+        ) : (
+          main
+        )}
+        {sub ? <span className="font-mono text-[10px] font-normal opacity-60">{sub}</span> : null}
+      </span>
+    )
+  }
 
   return (
     <>
@@ -301,17 +351,17 @@ function ChainView({
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <Tabs selectedKey={view} onSelectionChange={(key) => onView(key as View)}>
           <Tabs.ListContainer>
-            <Tabs.List aria-label="显示内容">
+            <Tabs.List aria-label={t('options.chain.view')}>
               <Tabs.Tab id="quote" className="px-3 text-xs whitespace-nowrap">
-                报价
+                {t('options.chain.quotes')}
                 <Tabs.Indicator />
               </Tabs.Tab>
               <Tabs.Tab id="greeks" className="px-3 text-xs whitespace-nowrap">
-                希腊字母 Greeks
+                {t('options.chain.greeks')}
                 <Tabs.Indicator />
               </Tabs.Tab>
               <Tabs.Tab id="gex" className="px-3 text-xs whitespace-nowrap">
-                Gamma 墙 GEX
+                {t('options.chain.gammaExposure')}
                 <Tabs.Indicator />
               </Tabs.Tab>
             </Tabs.List>
@@ -320,11 +370,13 @@ function ChainView({
         <div className={`flex items-center gap-3 text-xs text-muted ${view === 'gex' ? 'hidden' : ''}`}>
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2.5 rounded-sm bg-accent/30" aria-hidden />
-            实值 ITM
+            {t('options.chain.money')}
           </span>
           {hidden || all ? (
             <Button size="sm" variant="ghost" onPress={() => setAll(!all)}>
-              {all ? `只看现价附近 ±${NEAR} 档` : `显示全部 ${expiry.rows.length} 档`}
+              {all
+                ? t('options.chain.showStrikesNearPrice', { NEAR })
+                : t('options.chain.showAllStrikes', { length: expiry.rows.length })}
             </Button>
           ) : null}
         </div>
@@ -336,11 +388,14 @@ function ChainView({
           <thead>
             <tr className="text-xs">
               <th colSpan={columns.length} className="border-b border-separator py-2 text-center font-semibold text-up">
-                认购 Calls
+                {t('options.chain.calls')}
               </th>
               <th className="border-x border-b border-separator bg-surface-secondary" />
-              <th colSpan={columns.length} className="border-b border-separator py-2 text-center font-semibold text-down">
-                认沽 Puts
+              <th
+                colSpan={columns.length}
+                className="border-b border-separator py-2 text-center font-semibold text-down"
+              >
+                {t('options.chain.puts')}
               </th>
             </tr>
             <tr className="text-xs text-muted">
@@ -352,9 +407,9 @@ function ChainView({
               <th className="border-x border-b border-separator bg-surface-secondary px-3 py-2 text-center font-medium">
                 <span className="inline-flex flex-col items-center leading-tight">
                   <Link to={optionsPath.learn('strike')} className="text-muted no-underline hover:text-accent">
-                    行权价
+                    {t('options.chain.strike')}
                   </Link>
-                  <span className="font-mono text-[10px] font-normal opacity-60">Strike · K</span>
+                  <span className="font-mono text-[10px] font-normal opacity-60">{t('options.chain.k')}</span>
                 </span>
               </th>
               {columns.map((column) => (
@@ -374,7 +429,10 @@ function ChainView({
                   {at === pivot ? <SpotLine spot={spot} span={columns.length * 2 + 1} /> : null}
                   <tr className="hover:bg-surface-secondary/60">
                     {[...columns].reverse().map((column) => (
-                      <td key={column.key} className={`border-b border-separator px-3 py-1.5 ${callItm ? 'bg-accent/12' : ''}`}>
+                      <td
+                        key={column.key}
+                        className={`border-b border-separator px-3 py-1.5 ${callItm ? 'bg-accent/12' : ''}`}
+                      >
                         {column.get(row.call)}
                       </td>
                     ))}
@@ -384,7 +442,10 @@ function ChainView({
                       {row.strike.toFixed(row.strike % 1 ? 1 : 0)}
                     </td>
                     {columns.map((column) => (
-                      <td key={column.key} className={`border-b border-separator px-3 py-1.5 ${putItm ? 'bg-accent/12' : ''}`}>
+                      <td
+                        key={column.key}
+                        className={`border-b border-separator px-3 py-1.5 ${putItm ? 'bg-accent/12' : ''}`}
+                      >
                         {column.get(row.put)}
                       </td>
                     ))}
@@ -400,7 +461,7 @@ function ChainView({
       </div>
       {view === 'greeks' ? (
         <p className="m-0 mt-2 text-xs text-muted">
-          Θ 为每过一天的权利金变化，ν 为 IV 每变动 1 个百分点的权利金变化，单位都是美元/股；一张合约通常对应 100 股。
+          {t('options.chain.changePremiumPerDay')}
         </p>
       ) : null}
     </>
@@ -409,11 +470,11 @@ function ChainView({
 
 function SpotLine({ spot, span }: { spot: number; span: number }) {
   return (
-    <tr aria-label={`现价 ${spot.toFixed(2)}`}>
+    <tr aria-label={`${t('options.chain.price')} ${spot.toFixed(2)}`}>
       <td colSpan={span} className="relative h-6 border-b border-separator p-0">
         <div className="absolute inset-x-0 top-1/2 h-px bg-accent" />
         <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded bg-accent px-2 py-0.5 text-[11px] font-semibold text-accent-foreground">
-          现价 {spot.toFixed(2)}
+          {t('options.chain.price')} {spot.toFixed(2)}
         </span>
       </td>
     </tr>
@@ -429,9 +490,9 @@ function ChainSkeleton() {
       <Skeleton className="h-96 w-full rounded-xl" />
       <p className="m-0 text-center text-xs text-muted">
         <Chip size="sm" variant="soft">
-          首次加载
+          {t('options.chain.firstLoad')}
         </Chip>{' '}
-        期权数据源较慢，首次打开约需几秒
+        {t('options.chain.optionsFeedSlowFirst')}
       </p>
     </div>
   )
@@ -466,21 +527,30 @@ function LiveStatus({
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [])
-  const left = updatedAt == null ? null : Math.min(REFRESH_MS / 1000, Math.max(0, Math.ceil((updatedAt + REFRESH_MS - now) / 1000)))
-  const time = updatedAt == null ? '—' : new Date(updatedAt).toLocaleTimeString('zh-CN', { hour12: false })
+  const left =
+    updatedAt == null
+      ? null
+      : Math.min(REFRESH_MS / 1000, Math.max(0, Math.ceil((updatedAt + REFRESH_MS - now) / 1000)))
+  const time = updatedAt == null ? '—' : new Date(updatedAt).toLocaleTimeString(locale(), { hour12: false })
 
   return (
     <p className="m-0 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
       <span className="inline-flex items-center gap-1.5">
         <span className="relative flex size-2" aria-hidden>
-          {open ? <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-60" /> : null}
+          {open ? (
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-60" />
+          ) : null}
           <span className={`relative inline-flex size-2 rounded-full ${open ? 'bg-success' : 'bg-muted'}`} />
         </span>
-        {open ? '盘中 · 每 60 秒自动刷新' : '美股休市 · 显示最后报价'}
+        {open
+          ? t('options.chain.marketOpenRefreshesEvery')
+          : t('options.chain.marketClosedShowingLast')}
       </span>
       <span>
-        本页更新于 <span className="num">{time}</span>
-        {open && left != null && !refreshing ? <span className="num">（{left} 秒后刷新）</span> : null}
+        {t('options.chain.updated')} <span className="num">{time}</span>
+        {open && left != null && !refreshing ? (
+          <span className="num">{t('options.chain.nextS', { left })}</span>
+        ) : null}
       </span>
       <button
         type="button"
@@ -488,9 +558,9 @@ function LiveStatus({
         disabled={refreshing}
         className="cursor-pointer rounded-md border border-border bg-transparent px-2 py-0.5 text-xs text-foreground hover:border-accent hover:text-accent disabled:cursor-default disabled:opacity-60"
       >
-        {refreshing ? '刷新中…' : '立即刷新'}
+        {refreshing ? t('options.chain.refreshing') : t('options.chain.refreshNow')}
       </button>
-      <span>数据源本身延迟约 15 分钟</span>
+      <span>{t('options.chain.sourceDataDelayedAbout')}</span>
     </p>
   )
 }

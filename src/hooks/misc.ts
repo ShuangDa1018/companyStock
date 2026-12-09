@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { t } from '../lib/i18n'
 
 const SITE = '稳票'
 
 export function useDocumentTitle(title: string | null) {
   useEffect(() => {
-    document.title = title ? `${title} · ${SITE}` : `${SITE} · 公司研究`
+    document.title = title ? `${title} · ${SITE}` : `${SITE} · ${t('misc.companyResearch')}`
   }, [title])
 }
 

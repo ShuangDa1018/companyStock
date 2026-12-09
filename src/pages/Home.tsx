@@ -8,14 +8,19 @@ import { useDocumentTitle } from '../hooks/misc'
 import { useApi } from '../hooks/useApi'
 import { api } from '../lib/api'
 import { formatPrice } from '../lib/format'
-import { FEATURED, optionsPath } from '../lib/markets'
+import { MARKETS, useMarket } from '../lib/market'
+import { FEATURED, optionsPath, type Featured } from '../lib/markets'
 import { readRecent } from '../lib/recent'
 import { FACTORS } from '../lib/score'
+import { isEn, t } from '../lib/i18n'
 
 export function Home() {
   useDocumentTitle(null)
   const [recent] = useState(readRecent)
-  const { data } = useApi<{ quotes: QuoteLite[] }>(api.quotes(FEATURED.map((item) => item.secid)))
+  const market = useMarket()
+  const featured = FEATURED[market]
+  const label = MARKETS.find((item) => item.id === market)?.label() ?? ''
+  const { data } = useApi<{ quotes: QuoteLite[] }>(api.quotes(featured.map((item) => item.secid)))
   const quoteOf = (secid: string) => data?.quotes.find((entry) => entry.secid === secid)
 
   return (
@@ -28,13 +33,14 @@ export function Home() {
         </div>
         <div className="relative mx-auto flex max-w-3xl flex-col items-center text-center">
           <p className="m-0 rounded-full border border-border bg-surface px-3 py-1 text-xs text-muted">
-            沪深 · 港股 · 美股 &nbsp;/&nbsp; 六项公开指标打分
+            {label} &nbsp;/&nbsp; {t('home.scoredSixPublicMetrics')}
           </p>
           <h1 className="m-0 mt-5 text-4xl font-semibold tracking-tight sm:text-6xl">
-            先读懂，<span className="text-accent">再出手。</span>
+            {t('home.understandFirst')}
+            <span className="text-accent">{t('home.thenAct')}</span>
           </h1>
           <p className="m-0 mt-4 max-w-xl text-base text-muted sm:text-lg">
-            搜索公司名或股票代码。稳票整理公开行情、财务报表和卖方一致预期，给出当前股价和一份写明依据的买入评分。
+            {t('home.searchCompanyOrTicker')}
           </p>
           <div className="mt-8 flex w-full justify-center">
             <SearchBox shortcut />
@@ -42,11 +48,11 @@ export function Home() {
         </div>
       </section>
 
-      <TickerTape quoteOf={quoteOf} />
+      <TickerTape featured={featured} quoteOf={quoteOf} />
 
       {recent.length ? (
         <section>
-          <SectionTitle title="最近读过" />
+          <SectionTitle title={t('home.recentlyViewed')} />
           <div className="flex flex-wrap gap-2">
             {recent.map((item) => (
               <Link
@@ -63,9 +69,12 @@ export function Home() {
       ) : null}
 
       <section>
-        <SectionTitle title="从这些公司开始" hint="实时报价，可能延迟" />
+        <SectionTitle
+          title={t('home.startWithTheseCompanies', { label })}
+          hint={t('home.liveQuotesMayDelayed')}
+        />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {FEATURED.map((item) => {
+          {featured.map((item) => {
             const quote = quoteOf(item.secid)
             return (
               <Link key={item.secid} to={`/c/${item.secid}`} className="group no-underline">
@@ -76,7 +85,9 @@ export function Home() {
                         {item.name.slice(0, 1)}
                       </span>
                       <div className="min-w-0">
-                        <p className="m-0 truncate text-sm font-semibold">{quote?.name || item.name}</p>
+                        <p className="m-0 truncate text-sm font-semibold">
+                          {isEn() ? item.name : quote?.name || item.name}
+                        </p>
                         <p className="m-0 text-xs text-muted">{item.hint}</p>
                       </div>
                     </div>
@@ -96,10 +107,10 @@ export function Home() {
 
       <section>
         <SectionTitle
-          title="评分只看六件事"
+          title={t('home.sixThingsScoreLooks')}
           action={
             <Link to="/method" className="text-sm text-link no-underline hover:underline">
-              完整规则 →
+              {t('home.fullRules')}
             </Link>
           }
         />
@@ -108,7 +119,9 @@ export function Home() {
             <li key={factor.id} className="panel p-4">
               <div className="flex items-baseline justify-between">
                 <span className="num text-xs text-accent">0{index + 1}</span>
-                <span className="num text-xs text-muted">权重 {Math.round(factor.weight * 100)}%</span>
+                <span className="num text-xs text-muted">
+                  {t('home.weight')} {Math.round(factor.weight * 100)}%
+                </span>
               </div>
               <p className="m-0 mt-2 text-base font-semibold">{factor.name}</p>
               <p className="m-0 mt-1 text-sm text-muted">{factor.question}</p>
@@ -117,28 +130,30 @@ export function Home() {
         </ol>
       </section>
 
-      <section className="panel flex flex-col items-start justify-between gap-4 p-6 sm:flex-row sm:items-center">
-        <div>
-          <p className="m-0 text-lg font-semibold">
-            美股期权 <span className="ml-1 text-xs font-normal text-muted">Options</span>
-          </p>
-          <p className="m-0 mt-1 text-sm text-muted">查任意美股或 ETF 的期权链：报价、持仓、IV 与希腊字母；看不懂的列，期权学堂里都有。</p>
-        </div>
-        <div className="flex shrink-0 gap-2">
-          <Link
-            to={optionsPath.home}
-            className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-foreground no-underline hover:opacity-90"
-          >
-            查期权链
-          </Link>
-          <Link
-            to={optionsPath.learn()}
-            className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground no-underline hover:border-accent"
-          >
-            期权学堂
-          </Link>
-        </div>
-      </section>
+      {market === 'us' ? (
+        <section className="panel flex flex-col items-start justify-between gap-4 p-6 sm:flex-row sm:items-center">
+          <div>
+            <p className="m-0 text-lg font-semibold">{t('home.usOptions')}</p>
+            <p className="m-0 mt-1 text-sm text-muted">
+              {t('home.lookUpOptionChain')}
+            </p>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <Link
+              to={optionsPath.home}
+              className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-foreground no-underline hover:opacity-90"
+            >
+              {t('home.openOptionChain')}
+            </Link>
+            <Link
+              to={optionsPath.learn()}
+              className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground no-underline hover:border-accent"
+            >
+              {t('home.options101')}
+            </Link>
+          </div>
+        </section>
+      ) : null}
     </div>
   )
 }
@@ -156,10 +171,16 @@ function SectionTitle({ title, hint, action }: { title: string; hint?: string; a
 }
 
 /** TradingView 首页式滚动行情条；悬停暂停，减少动态效果时静止。 */
-function TickerTape({ quoteOf }: { quoteOf: (secid: string) => QuoteLite | undefined }) {
-  const items = [...FEATURED, ...FEATURED]
+function TickerTape({
+  featured,
+  quoteOf,
+}: {
+  featured: Featured[]
+  quoteOf: (secid: string) => QuoteLite | undefined
+}) {
+  const items = [...featured, ...featured]
   return (
-    <section aria-label="行情条" className="-mt-14 overflow-hidden border-b border-separator">
+    <section aria-label={t('home.tickerTape')} className="-mt-14 overflow-hidden border-b border-separator">
       <div className="flex w-max animate-ticker hover:[animation-play-state:paused]">
         {items.map((item, index) => {
           const quote = quoteOf(item.secid)
@@ -167,11 +188,11 @@ function TickerTape({ quoteOf }: { quoteOf: (secid: string) => QuoteLite | undef
             <Link
               key={`${item.secid}-${index}`}
               to={`/c/${item.secid}`}
-              aria-hidden={index >= FEATURED.length || undefined}
-              tabIndex={index >= FEATURED.length ? -1 : undefined}
+              aria-hidden={index >= featured.length || undefined}
+              tabIndex={index >= featured.length ? -1 : undefined}
               className="flex shrink-0 items-center gap-2 border-r border-separator px-5 py-3 text-sm no-underline hover:bg-surface"
             >
-              <span className="font-medium">{quote?.name || item.name}</span>
+              <span className="font-medium">{isEn() ? item.name : quote?.name || item.name}</span>
               <span className="num text-muted">{quote ? formatPrice(quote.price, quote.currency) : '—'}</span>
               {quote ? <Change value={quote.changePercent} className="text-xs" /> : null}
             </Link>

@@ -163,6 +163,8 @@ export type SearchHit = {
   exchange: string
   marketLabel: string
   kind: MarketKind
+  /** 美股的英文名（Nasdaq 列表），英文模式显示 */
+  nameEn?: string
 }
 
 export type QuoteLite = {
@@ -220,6 +222,8 @@ export type Peer = {
   secid: string
   code: string
   name: string
+  /** 美股同行的英文名（Nasdaq 列表），英文模式显示 */
+  nameEn?: string
   /** 是否是当前查看的公司 */
   self: boolean
   marketCap: number | null
@@ -237,6 +241,25 @@ export type Peer = {
 export type InsightPoint = { title: string; text: string }
 
 /** 公司画像：做什么、靠什么、和谁比。各字段缺失时为 null / 空数组 */
+/** 个股新闻：只有标题、时间（北京时间）和原文链接 */
+export type NewsItem = {
+  id: string
+  title: string
+  /** 中文源是“YYYY-MM-DD HH:mm:ss”（北京时间）；英文源只有日期“YYYY-MM-DD” */
+  time: string
+  url: string
+  source?: string
+}
+
+/** 美股英文模式用的 Nasdaq 原文资料 */
+export type UsEnglish = {
+  name: string | null
+  description: string | null
+  industry: string | null
+  sector: string | null
+  url: string | null
+}
+
 export type Insight = {
   /** 一句话主营（A 股来自公司披露的主营业务要点） */
   headline: string | null

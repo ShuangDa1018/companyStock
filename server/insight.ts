@@ -60,7 +60,12 @@ function text(value: unknown): string | null {
   return t && t !== '-' && t !== '--' ? t : null
 }
 
-async function slist(secid: string, spt: number, pz: number, fields: string): Promise<{ total: number | null; list: Record<string, unknown>[] }> {
+async function slist(
+  secid: string,
+  spt: number,
+  pz: number,
+  fields: string,
+): Promise<{ total: number | null; list: Record<string, unknown>[] }> {
   const url =
     `https://push2.eastmoney.com/api/qt/slist/get?spt=${spt}&secid=${encodeURIComponent(secid)}` +
     `&fields=${fields}&pi=0&pz=${pz}&po=1&fid=f20&fltt=2&invt=2`
@@ -75,6 +80,7 @@ function selfPeer(company: Company): Peer {
     secid: company.secid,
     code: company.code,
     name: company.name,
+    nameEn: company.englishName ?? undefined,
     self: true,
     marketCap: company.marketCap,
     pe: company.pe,
@@ -135,7 +141,12 @@ function isDuplicateLine(peer: Peer): boolean {
   return /-R$|-WR$|-RW$/.test(peer.name) || /^(0\.200|1\.900)/.test(peer.secid)
 }
 
-type Core = { headline: string | null; summary: string | null; industryNote: InsightPoint | null; strengths: InsightPoint[] }
+type Core = {
+  headline: string | null
+  summary: string | null
+  industryNote: InsightPoint | null
+  strengths: InsightPoint[]
+}
 
 async function loadCore(prefix: string): Promise<Core> {
   const json = record(
@@ -184,7 +195,9 @@ export async function loadInsight(secid: string): Promise<Insight> {
       settle('self', loadCompany(id.secid)),
     ])
 
-    const boardRow = board?.list.find((row) => text(row.f12) !== id.code && num(row.f13) !== null && num(row.f13)! >= 90)
+    const boardRow = board?.list.find(
+      (row) => text(row.f12) !== id.code && num(row.f13) !== null && num(row.f13)! >= 90,
+    )
     const boardInfo = boardRow
       ? {
           code: text(boardRow.f12) ?? '',

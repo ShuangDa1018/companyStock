@@ -1,58 +1,150 @@
 import type { Company } from '../../shared/types'
-import { formatPct, formatPrice, formatYoY } from './format'
+import { formatPct, formatPrice, formatYoY, reportNameText } from './format'
+import { isEn, t } from './i18n'
 
+/**
+ * 六项评分。名称、问题、说明写成 getter：模块加载时还不知道语言，用到时才按当前语言取。
+ */
 export const FACTORS = [
   {
     id: 'valuation',
-    name: '估值',
     weight: 0.22,
-    question: '按现在的盈利，这价格贵不贵？',
-    how: '看滚动市盈率（最近四个季度）。有一致预期时，和未来一年的预期市盈率各看一半；下半年起，预期改看下一个财年。利润增速不低于 8% 时用 PEG 修正，增速优先取机构预期的下一年增速，没有时才用最新财报同比（封顶 50%，避免低基数把 PEG 压得过低）。市净率只做小幅加减。最新报告期亏损时不做 PEG 修正，估值分封顶 40。',
+    get name() {
+      return t('score.valuation')
+    },
+    get question() {
+      return t('score.priceExpensiveWhatBusiness')
+    },
+    get how() {
+      return t('score.usesTrailingPE')
+    },
   },
   {
     id: 'profit',
-    name: '盈利',
     weight: 0.2,
-    question: '这门生意赚不赚钱？',
-    how: '看毛利率、净利率、净资产收益率和总资产收益率。季报、中报里的收益率是累计数，先按月份年化再比较。收益率高到异常时分数封顶，避免回购和杠杆把分数刷满。',
+    get name() {
+      return t('score.profitability')
+    },
+    get question() {
+      return t('score.doesBusinessMakeGood')
+    },
+    get how() {
+      return t('score.looksAtGrossMargin')
+    },
   },
   {
     id: 'growth',
-    name: '成长',
     weight: 0.18,
-    question: '营收和利润还在增长吗？',
-    how: '用最新报告相对上年同期的营收增速和利润增速。两项都有就取平均。',
+    get name() {
+      return t('score.growth')
+    },
+    get question() {
+      return t('score.revenueProfitStillGrowing')
+    },
+    get how() {
+      return t('score.usesRevenueProfitGrowth')
+    },
   },
   {
     id: 'health',
-    name: '财务',
     weight: 0.16,
-    question: '账上扛不扛得住？',
-    how: '看资产负债率、流动比率，以及经营现金流能不能覆盖利润。负债高又缺短期偿债能力时，分数会被压住。银行、保险、券商的负债本身就是业务，这几项对它们不适用，财务项不参与评分。',
+    get name() {
+      return t('score.balanceSheet')
+    },
+    get question() {
+      return t('score.canBalanceSheetTake')
+    },
+    get how() {
+      return t('score.looksAtDebtAssets')
+    },
   },
   {
     id: 'entry',
-    name: '买点',
     weight: 0.12,
-    question: '现在买，是买在高位还是低位？',
-    how: '看现价处在近一年高低点的什么位置。越靠近高点分越低。跌破 200 日均线时，不因为跌了就加分。',
+    get name() {
+      return t('score.entryPoint')
+    },
+    get question() {
+      return t('score.wouldBuyingNowMean')
+    },
+    get how() {
+      return t('score.looksAtWherePrice')
+    },
   },
   {
     id: 'consensus',
-    name: '预期',
     weight: 0.12,
-    question: '机构和目标价怎么说？',
-    how: '看评级里买入和增持的比例，以及目标价区间中值相对现价的空间。没有一致预期时，这项不参与。',
+    get name() {
+      return t('score.analystView')
+    },
+    get question() {
+      return t('score.whatDoAnalystsPrice')
+    },
+    get how() {
+      return t('score.looksAtShareBuy')
+    },
   },
 ] as const
 
-export const VERDICT_BANDS = [
-  { label: '值得买', range: '78–100', text: '生意、价格和财务没有明显硬伤，现价留有余地。' },
-  { label: '可以买', range: '66–77', text: '整体说得通，但至少有一项不算便宜，或者不算强。' },
-  { label: '先观望', range: '52–65', text: '好坏掺在一起，更适合等价格或基本面再清楚一点。' },
-  { label: '偏谨慎', range: '38–51', text: '估值、增长或财务里已经有明显短板。' },
-  { label: '先别买', range: '0–37', text: '多项指标同时偏弱，现价看不到安全垫。' },
+type Band = { readonly label: string; readonly range: string; readonly text: string }
+
+function band(range: string, label: () => string, text: () => string): Band {
+  return {
+    range,
+    get label() {
+      return label()
+    },
+    get text() {
+      return text()
+    },
+  }
+}
+
+export const VERDICT_BANDS: Band[] = [
+  band(
+    '78–100',
+    () => t('score.buy'),
+    () =>
+      t('score.noObviousWeaknessBusiness'),
+  ),
+  band(
+    '66–77',
+    () => t('score.accumulate'),
+    () =>
+      t('score.makesSenseOverallBut'),
+  ),
+  band(
+    '52–65',
+    () => t('score.hold'),
+    () =>
+      t('score.mixGoodBadBetter'),
+  ),
+  band(
+    '38–51',
+    () => t('score.cautious'),
+    () => t('score.valuationGrowthOrFinances'),
+  ),
+  band(
+    '0–37',
+    () => t('score.avoid'),
+    () =>
+      t('score.severalMeasuresWeakAt'),
+  ),
 ]
+
+/** 把几段短语连成一句：中文用逗号和句号，英文用逗号和句点，首字母大写 */
+function sentence(bits: string[]): string {
+  if (!bits.length) return ''
+  if (!isEn()) return `${bits.join('，')}。`
+  const text = bits.join(', ')
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}. `
+}
+
+/** 句末：中文“。”，英文“. ” */
+/** 一句话收尾：中文加句号，英文加点和空格 */
+function end(text: string): string {
+  return isEn() ? `${text}. ` : `${text}。`
+}
 
 export type Factor = {
   id: (typeof FACTORS)[number]['id']
@@ -81,6 +173,171 @@ export type PriceSpan = {
 
 type Point = { at: number; score: number }
 
+/**
+ * 各项打分曲线。A 股 / 港股和美股的指标分布不一样（美股毛利率、负债率、
+ * 市盈率整体更高），所以按市场各用一套；口径和打分方式完全相同，只是分档不同。
+ */
+type Curves = {
+  pe: Point[]
+  peg: Point[]
+  grossMargin: Point[]
+  netMargin: Point[]
+  roe: Point[]
+  roa: Point[]
+  growth: Point[]
+  debtAsset: Point[]
+  currentRatio: Point[]
+  cashConversion: Point[]
+  /** 负债率高于 debt 且流动比率低于 current 时，财务分封顶 36 */
+  distress: { debt: number; current: number }
+}
+
+const CN_CURVES: Curves = {
+  pe: [
+    { at: 8, score: 92 },
+    { at: 14, score: 82 },
+    { at: 20, score: 70 },
+    { at: 28, score: 56 },
+    { at: 40, score: 38 },
+    { at: 60, score: 22 },
+    { at: 90, score: 12 },
+  ],
+  peg: [
+    { at: 0.6, score: 92 },
+    { at: 1, score: 82 },
+    { at: 1.5, score: 66 },
+    { at: 2.2, score: 48 },
+    { at: 3.5, score: 30 },
+  ],
+  grossMargin: [
+    { at: 0.1, score: 36 },
+    { at: 0.25, score: 55 },
+    { at: 0.4, score: 72 },
+    { at: 0.55, score: 84 },
+    { at: 0.75, score: 93 },
+  ],
+  netMargin: [
+    { at: -0.05, score: 16 },
+    { at: 0.02, score: 40 },
+    { at: 0.08, score: 58 },
+    { at: 0.15, score: 74 },
+    { at: 0.25, score: 86 },
+    { at: 0.4, score: 94 },
+  ],
+  roe: [
+    { at: 0, score: 32 },
+    { at: 0.08, score: 52 },
+    { at: 0.15, score: 70 },
+    { at: 0.22, score: 82 },
+    { at: 0.35, score: 92 },
+  ],
+  roa: [
+    { at: 0, score: 34 },
+    { at: 0.04, score: 55 },
+    { at: 0.08, score: 70 },
+    { at: 0.15, score: 84 },
+    { at: 0.25, score: 92 },
+  ],
+  growth: [
+    { at: -0.25, score: 12 },
+    { at: -0.05, score: 28 },
+    { at: 0, score: 40 },
+    { at: 0.08, score: 60 },
+    { at: 0.15, score: 74 },
+    { at: 0.25, score: 86 },
+    { at: 0.4, score: 94 },
+  ],
+  debtAsset: [
+    { at: 0.15, score: 92 },
+    { at: 0.3, score: 80 },
+    { at: 0.45, score: 68 },
+    { at: 0.6, score: 52 },
+    { at: 0.75, score: 36 },
+    { at: 0.9, score: 18 },
+  ],
+  currentRatio: [
+    { at: 0.6, score: 22 },
+    { at: 1, score: 48 },
+    { at: 1.5, score: 72 },
+    { at: 2.2, score: 86 },
+    { at: 3.2, score: 92 },
+  ],
+  cashConversion: [
+    { at: 0.3, score: 36 },
+    { at: 0.7, score: 62 },
+    { at: 1, score: 80 },
+    { at: 1.3, score: 90 },
+  ],
+  distress: { debt: 0.75, current: 1 },
+}
+
+/**
+ * 美股：估值、增长、买点、预期沿用同一套绝对标准（市盈率多少倍、增速多少，跨市场含义一样）。
+ * 盈利和财务按美股自己的分布重定分档：2026-12 抽样美股市值前 300 家（非金融 236 家），
+ * 让第 10 / 25 / 50 / 75 / 90 百分位大致落在 32 / 46 / 60 / 74 / 86 分。
+ * 原因是美股毛利率、收益率整体更高，又普遍靠回购把负债率推高、流动比率压低，
+ * 直接套 A 股分档会让盈利项普遍偏高、财务项普遍偏低。
+ */
+const US_CURVES: Curves = {
+  ...CN_CURVES,
+  grossMargin: [
+    { at: 0.05, score: 18 },
+    { at: 0.2, score: 32 },
+    { at: 0.36, score: 46 },
+    { at: 0.55, score: 60 },
+    { at: 0.74, score: 74 },
+    { at: 0.89, score: 86 },
+  ],
+  netMargin: [
+    { at: -0.05, score: 14 },
+    { at: 0.047, score: 32 },
+    { at: 0.1, score: 46 },
+    { at: 0.158, score: 60 },
+    { at: 0.257, score: 74 },
+    { at: 0.383, score: 86 },
+    { at: 0.5, score: 92 },
+  ],
+  roe: [
+    { at: -0.1, score: 16 },
+    { at: 0.015, score: 32 },
+    { at: 0.134, score: 46 },
+    { at: 0.218, score: 60 },
+    { at: 0.35, score: 74 },
+    { at: 0.5, score: 86 },
+  ],
+  roa: [
+    { at: -0.05, score: 16 },
+    { at: 0.033, score: 32 },
+    { at: 0.057, score: 46 },
+    { at: 0.096, score: 60 },
+    { at: 0.159, score: 74 },
+    { at: 0.247, score: 86 },
+    { at: 0.3, score: 90 },
+  ],
+  debtAsset: [
+    { at: 0.2, score: 92 },
+    { at: 0.33, score: 86 },
+    { at: 0.47, score: 74 },
+    { at: 0.62, score: 60 },
+    { at: 0.73, score: 46 },
+    { at: 0.88, score: 32 },
+    { at: 0.97, score: 18 },
+  ],
+  currentRatio: [
+    { at: 0.5, score: 18 },
+    { at: 0.74, score: 32 },
+    { at: 0.9, score: 46 },
+    { at: 1.26, score: 60 },
+    { at: 1.86, score: 74 },
+    { at: 3.3, score: 86 },
+  ],
+  distress: { debt: 0.88, current: 0.8 },
+}
+
+function curvesOf(company: Company): Curves {
+  return company.kind === 'US' ? US_CURVES : CN_CURVES
+}
+
 function clamp(value: number): number {
   return Math.max(0, Math.min(100, value))
 }
@@ -92,8 +349,8 @@ function along(value: number, points: Point[]): number {
     const left = sorted[i - 1]
     const right = sorted[i]
     if (value <= right.at) {
-      const t = (value - left.at) / (right.at - left.at)
-      return left.score + (right.score - left.score) * t
+      const frac = (value - left.at) / (right.at - left.at)
+      return left.score + (right.score - left.score) * frac
     }
   }
   return sorted[sorted.length - 1].score
@@ -108,18 +365,6 @@ function meta(id: Factor['id']): Pick<Factor, 'id' | 'name' | 'weight'> {
   const factor = FACTORS.find((item) => item.id === id)
   if (!factor) throw new Error(id)
   return { id: factor.id, name: factor.name, weight: factor.weight }
-}
-
-function peScore(pe: number): number {
-  return along(pe, [
-    { at: 8, score: 92 },
-    { at: 14, score: 82 },
-    { at: 20, score: 70 },
-    { at: 28, score: 56 },
-    { at: 40, score: 38 },
-    { at: 60, score: 22 },
-    { at: 90, score: 12 },
-  ])
 }
 
 /**
@@ -148,7 +393,10 @@ function forwardGrowth(company: Company): { growth: number; label: string } | nu
   if (!base?.eps) return null
   const next = years.find((item) => Number(item.year) === Number(base.year) + 1 && item.eps != null && item.eps > 0)
   if (!next?.eps) return null
-  return { growth: next.eps / base.eps - 1, label: `${base.year}→${next.year} 年预期每股收益增速` }
+  return {
+    growth: next.eps / base.eps - 1,
+    label: t('score.expectedEpsGrowth', { year: base.year, year2: next.year }),
+  }
 }
 
 const FINANCIAL = /银行|保险|证券|券商|信托|多元金融|资本市场|金融服务|期货/
@@ -173,6 +421,8 @@ export function priceSpan(company: Company): PriceSpan | null {
 
 function scoreValuation(company: Company): Factor {
   const base = meta('valuation')
+  const curves = curvesOf(company)
+  const peScore = (pe: number) => along(pe, curves.pe)
   const trailing = company.pe != null && company.pe > 0 ? company.pe : null
   const forward = forwardPe(company)
   const losing =
@@ -181,16 +431,27 @@ function scoreValuation(company: Company): Factor {
     (company.pe != null && company.pe < 0)
   if (trailing == null && forward == null) {
     if (losing) {
-      return { ...base, score: 24, note: '最新报告仍在亏损，市盈率没有参考意义，估值按高风险记。' }
+      return {
+        ...base,
+        score: 24,
+        note: t('score.latestReportStillShows'),
+      }
     }
-    return { ...base, score: null, note: '没有可用的市盈率，这项不参与评分。' }
+    return {
+      ...base,
+      score: null,
+      note: t('score.noUsablePE'),
+    }
   }
   const anchor = trailing ?? forward?.pe ?? 0
   let score = peScore(anchor)
   if (trailing != null && forward != null) score = peScore(trailing) * 0.55 + peScore(forward.pe) * 0.45
   const bits: string[] = []
-  if (trailing != null) bits.push(`市盈率 ${trailing.toFixed(1)} 倍`)
-  if (forward != null) bits.push(`${forward.year} 年一致预期对应的市盈率 ${forward.pe.toFixed(1)} 倍`)
+  if (trailing != null) bits.push(t('score.pEX', { value: trailing.toFixed(1) }))
+  if (forward != null)
+    bits.push(
+      t('score.xConsensusEarnings', { year: forward.year, value: forward.pe.toFixed(1) }),
+    )
   const expected = forwardGrowth(company)
   const growth = expected ? expected.growth : company.profitGrowth == null ? null : Math.min(company.profitGrowth, 0.5)
   const pegPe = expected && forward ? forward.pe : anchor
@@ -198,16 +459,14 @@ function scoreValuation(company: Company): Factor {
   if (!losing && growth != null && growth >= 0.08) {
     const peg = pegPe / (growth * 100)
     if (peg > 0 && peg < 6) {
-      const pegScore = along(peg, [
-        { at: 0.6, score: 92 },
-        { at: 1, score: 82 },
-        { at: 1.5, score: 66 },
-        { at: 2.2, score: 48 },
-        { at: 3.5, score: 30 },
-      ])
+      const pegScore = along(peg, curves.peg)
       score = score * 0.65 + pegScore * 0.35
       bits.push(
-        `PEG ${peg.toFixed(1)}（增速取${expected ? expected.label : '最新财报利润同比'} ${formatPct(growth, true, 0)}）`,
+        t('score.pegUsing', {
+          peg: peg.toFixed(1),
+          label: expected ? expected.label : t('score.latestProfitGrowth'),
+          growth: formatPct(growth, true, 0),
+        }),
       )
     }
   }
@@ -215,198 +474,184 @@ function scoreValuation(company: Company): Factor {
     if (company.pb < 1) score += 6
     else if (company.pb > 20) score -= 12
     else if (company.pb > 10) score -= 8
-    bits.push(`市净率 ${company.pb.toFixed(1)} 倍`)
+    bits.push(t('score.pBX', { value: company.pb.toFixed(1) }))
   }
   if (losing) {
     score = Math.min(score, 40)
-    bits.push('最新报告期亏损，估值靠盈利恢复的预期支撑，分数封顶 40')
+    bits.push(
+      t('score.latestPeriodLossMaking'),
+    )
   }
   score = clamp(score)
   const judgement =
     score >= 75
-      ? '以盈利衡量，这个价格不算贵。'
+      ? end(t('score.measuredByEarningsPrice'))
       : score >= 55
-        ? '估值中性，谈不上便宜。'
-        : '价格已经把不少增长提前算进去了。'
-  return { ...base, score: Math.round(score), note: `${bits.join('，')}。${judgement}` }
+        ? end(t('score.valuationNeutralNotCheap'))
+        : end(t('score.priceAlreadyBakesGood'))
+  return { ...base, score: Math.round(score), note: `${sentence(bits)}${judgement}`.trim() }
 }
 
 function scoreProfit(company: Company): Factor {
   const base = meta('profit')
+  const curves = curvesOf(company)
   const parts: number[] = []
   const bits: string[] = []
   if (company.grossMargin != null) {
-    parts.push(
-      along(company.grossMargin, [
-        { at: 0.1, score: 36 },
-        { at: 0.25, score: 55 },
-        { at: 0.4, score: 72 },
-        { at: 0.55, score: 84 },
-        { at: 0.75, score: 93 },
-      ]),
-    )
-    bits.push(`毛利率 ${formatPct(company.grossMargin)}`)
+    parts.push(along(company.grossMargin, curves.grossMargin))
+    bits.push(t('score.grossMargin', { grossMargin: formatPct(company.grossMargin) }))
   }
   if (company.netMargin != null) {
-    parts.push(
-      along(company.netMargin, [
-        { at: -0.05, score: 16 },
-        { at: 0.02, score: 40 },
-        { at: 0.08, score: 58 },
-        { at: 0.15, score: 74 },
-        { at: 0.25, score: 86 },
-        { at: 0.4, score: 94 },
-      ]),
-    )
-    bits.push(`净利率 ${formatPct(company.netMargin)}`)
+    parts.push(along(company.netMargin, curves.netMargin))
+    bits.push(t('score.netMargin', { netMargin: formatPct(company.netMargin) }))
   }
   if (company.roe != null) {
-    parts.push(
-      along(Math.min(company.roe, 0.5), [
-        { at: 0, score: 32 },
-        { at: 0.08, score: 52 },
-        { at: 0.15, score: 70 },
-        { at: 0.22, score: 82 },
-        { at: 0.35, score: 92 },
-      ]),
-    )
-    bits.push(`净资产收益率 ${formatPct(company.roe)}`)
+    parts.push(along(Math.min(company.roe, 0.5), curves.roe))
+    bits.push(t('score.roe', { roe: formatPct(company.roe) }))
   }
-  if (company.roa != null) {
-    parts.push(
-      along(Math.min(company.roa, 0.3), [
-        { at: 0, score: 34 },
-        { at: 0.04, score: 55 },
-        { at: 0.08, score: 70 },
-        { at: 0.15, score: 84 },
-        { at: 0.25, score: 92 },
-      ]),
-    )
-    bits.push(`总资产收益率 ${formatPct(company.roa)}`)
+  // 银行、保险靠高杠杆经营，总资产收益率 1% 左右就算正常，不能和实业公司放在同一把尺子上
+  const financial = isFinancial(company)
+  if (company.roa != null && !financial) {
+    parts.push(along(Math.min(company.roa, 0.3), curves.roa))
+    bits.push(t('score.roa', { roa: formatPct(company.roa) }))
   }
   const mean = average(parts)
-  if (mean == null) return { ...base, score: null, note: '缺少利润率数据，这项不参与评分。' }
+  if (mean == null)
+    return {
+      ...base,
+      score: null,
+      note: t('score.noMarginDataSo'),
+    }
   const scaled =
     company.periodMonths != null && company.periodMonths < 12 && (company.roe != null || company.roa != null)
-      ? `收益率按${company.reportName ?? '最新报告'}年化。`
+      ? end(
+          t('score.returnsAnnualized', {
+            reportName: reportNameText(company.reportName) ?? t('score.latestReport'),
+          }),
+        )
       : ''
-  let tail = '盈利能力普通。'
+  let tail = end(t('score.profitabilityAverage'))
   if (company.roe != null && company.roe > 0.6) {
-    tail = '收益率高得不寻常，回购和杠杆会把它抬上去，所以分数到顶后不再加。'
-  } else if (mean >= 80) tail = '这门生意本身很能赚钱。'
-  else if (mean < 50) tail = '利润率偏薄，或者还在亏损。'
-  return { ...base, score: Math.round(clamp(mean)), note: `${bits.join('，')}。${scaled}${tail}` }
+    tail = end(t('score.returnsUnusuallyHighBuybacks'))
+  } else if (mean >= 80) tail = end(t('score.businessItselfHighlyProfitable'))
+  else if (mean < 50) tail = end(t('score.marginsThinOrCompany'))
+  return { ...base, score: Math.round(clamp(mean)), note: `${sentence(bits)}${scaled}${tail}`.trim() }
 }
 
 function scoreGrowth(company: Company): Factor {
   const base = meta('growth')
-  const curve: Point[] = [
-    { at: -0.25, score: 12 },
-    { at: -0.05, score: 28 },
-    { at: 0, score: 40 },
-    { at: 0.08, score: 60 },
-    { at: 0.15, score: 74 },
-    { at: 0.25, score: 86 },
-    { at: 0.4, score: 94 },
-  ]
+  const curve = curvesOf(company).growth
   const parts: number[] = []
   const bits: string[] = []
   if (company.revenueGrowth != null) {
     parts.push(along(company.revenueGrowth, curve))
-    bits.push(`营收同比 ${formatYoY(company.revenueGrowth)}`)
+    bits.push(t('score.revenueYoy', { revenueGrowth: formatYoY(company.revenueGrowth) }))
   }
   if (company.profitGrowth != null) {
     parts.push(along(company.profitGrowth, curve))
     bits.push(
-      `利润同比 ${formatYoY(company.profitGrowth)}${Math.abs(company.profitGrowth) >= 5 ? '（基数太小，百分比参考意义不大）' : ''}`,
+      t('score.profitYoy', {
+        profitGrowth: formatYoY(company.profitGrowth),
+        note: Math.abs(company.profitGrowth) >= 5 ? t('score.tinyBaseNote') : '',
+      }),
     )
   }
   const mean = average(parts)
-  if (mean == null) return { ...base, score: null, note: '没有同比增速，这项不参与评分。' }
+  if (mean == null)
+    return {
+      ...base,
+      score: null,
+      note: t('score.noYearOverYear'),
+    }
   const tail =
     mean >= 74
-      ? '增长还在加速或保持得很好。'
+      ? end(t('score.growthAcceleratingOrHolding'))
       : mean >= 55
-        ? '还在增长，但算不上快。'
+        ? end(t('score.stillGrowingButNot'))
         : mean >= 38
-          ? '增长几乎停了。'
-          : '增长在倒退。'
-  const period = company.reportName ? `口径是${company.reportName}。` : ''
-  return { ...base, score: Math.round(clamp(mean)), note: `${bits.join('，')}。${period}${tail}` }
+          ? end(t('score.growthHasNearlyStalled'))
+          : end(t('score.businessShrinking'))
+  const period = company.reportName
+    ? end(t('score.reportPeriod', { reportName: reportNameText(company.reportName) ?? company.reportName }))
+    : ''
+  return { ...base, score: Math.round(clamp(mean)), note: `${sentence(bits)}${period}${tail}`.trim() }
 }
 
 function scoreHealth(company: Company): Factor {
   const base = meta('health')
   if (isFinancial(company)) {
-    const debt = company.debtAsset == null ? '' : `资产负债率 ${formatPct(company.debtAsset)}。`
+    const debt =
+      company.debtAsset == null
+        ? ''
+        : end(t('score.debtAssetsSentence', { debtAsset: formatPct(company.debtAsset) }))
     return {
       ...base,
       score: null,
-      note: `${debt}金融企业靠负债经营，资产负债率、流动比率和经营现金流的通用标准对它不适用，这项不参与评分。要看资本充足率、不良率和拨备覆盖率。`,
+      note: `${debt}${t('score.financialFirmsRunBorrowed')}`,
     }
   }
+  const curves = curvesOf(company)
   const parts: number[] = []
   const bits: string[] = []
   if (company.debtAsset != null) {
-    parts.push(
-      along(company.debtAsset, [
-        { at: 0.15, score: 92 },
-        { at: 0.3, score: 80 },
-        { at: 0.45, score: 68 },
-        { at: 0.6, score: 52 },
-        { at: 0.75, score: 36 },
-        { at: 0.9, score: 18 },
-      ]),
-    )
-    bits.push(`资产负债率 ${formatPct(company.debtAsset)}`)
+    parts.push(along(company.debtAsset, curves.debtAsset))
+    bits.push(t('score.debtAssets', { debtAsset: formatPct(company.debtAsset) }))
   }
   if (company.currentRatio != null) {
-    parts.push(
-      along(company.currentRatio, [
-        { at: 0.6, score: 22 },
-        { at: 1, score: 48 },
-        { at: 1.5, score: 72 },
-        { at: 2.2, score: 86 },
-        { at: 3.2, score: 92 },
-      ]),
-    )
-    bits.push(`流动比率 ${company.currentRatio.toFixed(2)}`)
+    parts.push(along(company.currentRatio, curves.currentRatio))
+    bits.push(t('score.currentRatio', { value: company.currentRatio.toFixed(2) }))
   }
   if (company.operatingCashflow != null && company.profit != null && company.profit !== 0) {
     parts.push(
-      company.operatingCashflow <= 0
-        ? 26
-        : along(company.operatingCashflow / company.profit, [
-            { at: 0.3, score: 36 },
-            { at: 0.7, score: 62 },
-            { at: 1, score: 80 },
-            { at: 1.3, score: 90 },
-          ]),
+      company.operatingCashflow <= 0 ? 26 : along(company.operatingCashflow / company.profit, curves.cashConversion),
     )
-    bits.push(company.operatingCashflow > 0 ? '经营现金流为正' : '经营现金流为负')
+    bits.push(
+      company.operatingCashflow > 0
+        ? t('score.positiveOperatingCashFlow')
+        : t('score.negativeOperatingCashFlow'),
+    )
   } else if (company.operatingCashflow != null) {
     parts.push(company.operatingCashflow > 0 ? 70 : 30)
-    bits.push(company.operatingCashflow > 0 ? '经营现金流为正' : '经营现金流为负')
+    bits.push(
+      company.operatingCashflow > 0
+        ? t('score.positiveOperatingCashFlow')
+        : t('score.negativeOperatingCashFlow'),
+    )
   }
   const mean = average(parts)
-  if (mean == null) return { ...base, score: null, note: '缺少负债和现金流数据，这项不参与评分。' }
+  if (mean == null)
+    return {
+      ...base,
+      score: null,
+      note: t('score.noDebtOrCash'),
+    }
   let score = mean
   if (
     company.debtAsset != null &&
-    company.debtAsset > 0.75 &&
+    company.debtAsset > curves.distress.debt &&
     company.currentRatio != null &&
-    company.currentRatio < 1
+    company.currentRatio < curves.distress.current
   ) {
     score = Math.min(score, 36)
   }
-  const tail = score >= 75 ? '资产负债表比较从容。' : score >= 55 ? '财务结构中性。' : '负债或现金转换里有压力。'
-  return { ...base, score: Math.round(clamp(score)), note: `${bits.join('，')}。${tail}` }
+  const tail =
+    score >= 75
+      ? end(t('score.balanceSheetComfortable'))
+      : score >= 55
+        ? end(t('score.financialStructureNeutral'))
+        : end(t('score.balanceSheetStrain'))
+  return { ...base, score: Math.round(clamp(score)), note: `${sentence(bits)}${tail}`.trim() }
 }
 
 function scoreEntry(company: Company): Factor {
   const base = meta('entry')
   const span = priceSpan(company)
-  if (!span) return { ...base, score: null, note: '缺少近一年高低点，这项不参与评分。' }
+  if (!span)
+    return {
+      ...base,
+      score: null,
+      note: t('score.no52WeekRange'),
+    }
   let score = along(span.pos, [
     { at: 0.08, score: 82 },
     { at: 0.3, score: 74 },
@@ -415,21 +660,34 @@ function scoreEntry(company: Company): Factor {
     { at: 0.9, score: 34 },
     { at: 1, score: 26 },
   ])
-  const where = `现价处在近一年高低点的 ${Math.round(span.pos * 100)}% 分位，低点 ${formatPrice(span.low, company.currency)}，高点 ${formatPrice(span.high, company.currency)}。`
+  const where = end(
+    t('score.rangePosition', {
+      pos: Math.round(span.pos * 100),
+      low: formatPrice(span.low, company.currency),
+      high: formatPrice(span.high, company.currency),
+    }),
+  )
   let extra = ''
   if (span.ma200 != null && span.pos < 0.35 && company.price != null && company.price < span.ma200 * 0.97) {
     score -= 8
-    extra = `现价在 200 日均线 ${formatPrice(span.ma200, company.currency)} 下方。跌下来不一定是便宜，也可能是趋势转弱。`
-  } else if (span.pos >= 0.85) extra = '已经贴近这一年的高位，追进去的安全垫薄。'
-  else if (span.pos <= 0.2) extra = '靠近这一年的低位。是错杀还是基本面变差，得靠前面的财务项一起看。'
-  else extra = '位置不极端。'
-  return { ...base, score: Math.round(clamp(Math.min(score, 84))), note: `${where}${extra}` }
+    extra = t('score.priceBelow200Day', { ma200: formatPrice(span.ma200, company.currency) })
+  } else if (span.pos >= 0.85)
+    extra = t('score.near52WeekHigh')
+  else if (span.pos <= 0.2)
+    extra = t('score.near52WeekLow')
+  else extra = t('score.positionNotExtreme')
+  return { ...base, score: Math.round(clamp(Math.min(score, 84))), note: `${where}${extra}`.trim() }
 }
 
 function scoreConsensus(company: Company): Factor {
   const base = meta('consensus')
   const forecast = company.forecast
-  if (!forecast) return { ...base, score: null, note: '没有拿到机构一致预期，这项不参与评分。' }
+  if (!forecast)
+    return {
+      ...base,
+      score: null,
+      note: t('score.noAnalystConsensusAvailable'),
+    }
   const parts: number[] = []
   const bits: string[] = []
   const org = forecast.orgCount
@@ -445,13 +703,20 @@ function scoreConsensus(company: Company): Factor {
       ]),
     )
     const detail = [
-      forecast.buy ? `${Math.round(forecast.buy)} 家买入` : '',
-      forecast.overweight ? `${Math.round(forecast.overweight)} 家增持` : '',
-      forecast.neutral ? `${Math.round(forecast.neutral)} 家中性` : '',
-      forecast.reduce ? `${Math.round(forecast.reduce)} 家减持` : '',
-      forecast.sell ? `${Math.round(forecast.sell)} 家卖出` : '',
+      forecast.buy ? t('score.buy2', { buy: Math.round(forecast.buy) }) : '',
+      forecast.overweight
+        ? t('score.overweight', { overweight: Math.round(forecast.overweight) })
+        : '',
+      forecast.neutral ? t('score.hold2', { neutral: Math.round(forecast.neutral) }) : '',
+      forecast.reduce ? t('score.underweight', { reduce: Math.round(forecast.reduce) }) : '',
+      forecast.sell ? t('score.sell', { sell: Math.round(forecast.sell) }) : '',
     ].filter(Boolean)
-    bits.push(`${Math.round(org)} 家机构里，${detail.join('、') || '评级明细不全'}`)
+    bits.push(
+      t('score.analysts', {
+        org: Math.round(org),
+        detail: detail.join(t('common.enumComma')) || t('score.ratingBreakdownIncomplete'),
+      }),
+    )
   }
   if (
     company.price != null &&
@@ -473,21 +738,33 @@ function scoreConsensus(company: Company): Factor {
       ]),
     )
     bits.push(
-      `目标价区间 ${formatPrice(forecast.targetLow, company.currency)} 到 ${formatPrice(forecast.targetHigh, company.currency)}，${forecast.targetMean != null ? '均值' : '中值'}较现价 ${formatPct(upside, true, 0)}`,
+      t('score.targetPriceRange', {
+        targetLow: formatPrice(forecast.targetLow, company.currency),
+        targetHigh: formatPrice(forecast.targetHigh, company.currency),
+        basis: forecast.targetMean != null ? t('score.targetMean') : t('score.targetMidpoint'),
+        upside: formatPct(upside, true, 0),
+      }),
     )
   }
   const mean = average(parts)
-  if (mean == null) return { ...base, score: null, note: '一致预期缺少评级和目标价，这项不参与评分。' }
-  const caution = org != null && org < 5 ? '覆盖机构较少，只作参考。' : ''
-  return { ...base, score: Math.round(clamp(mean)), note: `${bits.join('。')}。${caution}` }
+  if (mean == null)
+    return {
+      ...base,
+      score: null,
+      note: t('score.consensusLacksRatingsPrice'),
+    }
+  const caution =
+    org != null && org < 5 ? end(t('score.fewAnalystsCoverSo')) : ''
+  const body = bits.map((bit) => end(bit)).join('')
+  return { ...base, score: Math.round(clamp(mean)), note: `${body}${caution}`.trim() }
 }
 
 export function verdictOf(score: number): { label: string; tone: ScoreTone } {
-  if (score >= 78) return { label: '值得买', tone: 'good' }
-  if (score >= 66) return { label: '可以买', tone: 'good' }
-  if (score >= 52) return { label: '先观望', tone: 'mid' }
-  if (score >= 38) return { label: '偏谨慎', tone: 'bad' }
-  return { label: '先别买', tone: 'bad' }
+  if (score >= 78) return { label: t('score.buy'), tone: 'good' }
+  if (score >= 66) return { label: t('score.accumulate'), tone: 'good' }
+  if (score >= 52) return { label: t('score.hold'), tone: 'mid' }
+  if (score >= 38) return { label: t('score.cautious'), tone: 'bad' }
+  return { label: t('score.avoid'), tone: 'bad' }
 }
 
 export function scoreCompany(company: Company): ScoreResult {
@@ -503,9 +780,9 @@ export function scoreCompany(company: Company): ScoreResult {
   if (active.length < 3) {
     return {
       score: null,
-      verdict: '暂不评分',
+      verdict: t('score.notRated'),
       tone: 'mid',
-      lead: '能核实的项目不足三项，这次不给买入评分。',
+      lead: t('score.fewerThanThreeItems'),
       factors,
     }
   }
@@ -516,8 +793,8 @@ export function scoreCompany(company: Company): ScoreResult {
   const worst = active.reduce((left, right) => (left.score <= right.score ? left : right))
   const lead =
     best.score - worst.score < 8
-      ? '这几项分数比较接近，没有单边特别强或特别弱的地方。'
-      : `比较有支撑的是${best.name}（${best.score} 分），主要短板是${worst.name}（${worst.score} 分）。`
+      ? t('score.itemsScoreFairlyClose')
+      : t('score.strongestSupportMainWeakness', { name: best.name, score: best.score, name2: worst.name, score2: worst.score })
   return { score, verdict: band.label, tone: band.tone, lead, factors }
 }
 
