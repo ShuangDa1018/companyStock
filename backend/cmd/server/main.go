@@ -34,6 +34,14 @@ func requireSecid(q map[string]string) (*market.Identity, error) {
 	return id, nil
 }
 
+// 内容随登录状态变化的接口：处理前读出当前用户放进 context（auth.UserFrom 取）
+var userAware = map[string]bool{
+	"/api/ranking": true,
+}
+
+// 未登录时排行榜只给最后几名
+const rankingPreview = 10
+
 var routes = map[string]route{
 	"/api/search": {60, func(ctx context.Context, q map[string]string) (any, error) {
 		hits, err := market.SearchCompanies(ctx, q["q"])
@@ -98,13 +106,25 @@ var routes = map[string]route{
 		}
 		return market.LoadUsEnglish(ctx, strings.ReplaceAll(id.Code, "_", "."))
 	}},
-	// 每天只算一次，但计算中要能看到进度，缓存不宜太长
-	"/api/ranking": {60, func(_ context.Context, q map[string]string) (any, error) {
+	// 登录后看全榜，未登录只看最后几名。内容随登录状态变化，不让浏览器缓存
+	"/api/ranking": {0, func(ctx context.Context, q map[string]string) (any, error) {
 		m := q["market"]
 		if m == "" {
 			m = "us"
 		}
-		return market.LoadRanking(m)
+		r, err := market.LoadRanking(m)
+		if err != nil || auth.UserFrom(ctx) != nil {
+			return r, err
+		}
+		return market.PreviewRanking(r, rankingPreview), nil
+	}},
+	// 行业涨跌、热力图：与排行榜同源，只给行情和板块，不要求登录
+	"/api/heatmap": {60, func(_ context.Context, q map[string]string) (any, error) {
+		m := q["market"]
+		if m == "" {
+			m = "us"
+		}
+		return market.LoadHeatmap(m)
 	}},
 	"/api/options": {0, func(ctx context.Context, q map[string]string) (any, error) {
 		// 前端会定时刷新，不让浏览器缓存
@@ -146,6 +166,15 @@ func api(w http.ResponseWriter, r *http.Request) {
 		send(w, http.StatusMethodNotAllowed, map[string]string{"error": "只支持 GET"}, 0)
 		return
 	}
+	ctx := r.Context()
+	if userAware[r.URL.Path] {
+		user, err := auth.CurrentUser(r)
+		if err != nil {
+			send(w, http.StatusInternalServerError, map[string]string{"error": "登录状态读取失败"}, 0)
+			return
+		}
+		ctx = auth.WithUser(ctx, user)
+	}
 	q := map[string]string{}
 	for k, v := range r.URL.Query() {
 		if len(v) > 0 {
@@ -158,7 +187,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 			log.Printf("[api] slow %s?%s %s", r.URL.Path, r.URL.RawQuery, ms.Round(time.Millisecond))
 		}
 	}()
-	body, err := rt.handle(r.Context(), q)
+	body, err := rt.handle(ctx, q)
 	if err != nil {
 		status := http.StatusBadGateway
 		if market.IsBadRequest(err) {

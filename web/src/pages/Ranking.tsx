@@ -6,6 +6,7 @@ import { Change } from '../components/ui/Change'
 import { useDocumentTitle } from '../hooks/misc'
 import { useApi } from '../hooks/useApi'
 import { api } from '../lib/api'
+import { useAuth } from '../lib/auth'
 import { formatMoney } from '../lib/format'
 import { isEn, t } from '../lib/i18n'
 import { sectorName } from '../lib/sectors'
@@ -38,7 +39,11 @@ function factorTone(score: number | null): string {
 export default function RankingPage() {
   useDocumentTitle(t('ranking.title'))
   const navigate = useNavigate()
-  const { data, error, loading } = useApi<Ranking>(api.ranking('us'), { refreshMs: 15_000 })
+  const auth = useAuth()
+  // 未登录时后端只给最后几名（data.locked）。路径带上登录状态，登录 / 退出后不会命中另一种状态的缓存
+  const path = auth.loading ? null : `${api.ranking('us')}${auth.user ? `&u=${auth.user.id}` : ''}`
+  const { data, error, loading } = useApi<Ranking>(path, { refreshMs: 15_000 })
+  const locked = Boolean(data?.locked)
   const [sector, setSector] = useState<string | null>(null)
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'score', desc: true })
 
@@ -61,8 +66,11 @@ export default function RankingPage() {
     })
   }, [items, sector, sort])
 
-  const onSort = (key: SortKey) =>
+  // 预览只有最后几名，按名次固定显示，不排序
+  const onSort = (key: SortKey) => {
+    if (locked) return
     setSort((prev) => (prev.key === key ? { key, desc: !prev.desc } : { key, desc: true }))
+  }
 
   const building = data?.building
 
@@ -107,7 +115,7 @@ export default function RankingPage() {
         </div>
       ) : null}
 
-      {loading && !data ? (
+      {(loading || auth.loading) && !data ? (
         <div className="mt-6 space-y-2">
           {Array.from({ length: 8 }, (_, i) => (
             <Skeleton key={i} className="h-10 rounded-md" />
@@ -119,7 +127,8 @@ export default function RankingPage() {
         building ? null : <p className="mt-6 text-sm text-muted">{t('ranking.empty')}</p>
       ) : (
         <>
-          <div className="mt-5 flex flex-wrap gap-1.5" role="group" aria-label={t('ranking.sectors')}>
+          {/* 预览只有几家，板块筛选没有意义 */}
+          <div className={`mt-5 flex-wrap gap-1.5 ${locked ? 'hidden' : 'flex'}`} role="group" aria-label={t('ranking.sectors')}>
             <SectorChip on={sector == null} onPress={() => setSector(null)} label={t('ranking.allSectors')} count={items.length} />
             {sectors.map(([name, count]) => (
               <SectorChip
@@ -148,6 +157,9 @@ export default function RankingPage() {
                 </tr>
               </thead>
               <tbody>
+                {locked && items.length ? (
+                  <LockedRows hidden={(data?.total ?? 0) - items.length} from={items[0].rank} to={items[items.length - 1].rank} />
+                ) : null}
                 {rows.map((item, index) => {
                   const verdict = item.score == null ? null : verdictOf(item.score)
                   const href = `/c/${encodeURIComponent(item.secid)}`
@@ -157,7 +169,7 @@ export default function RankingPage() {
                       onClick={() => navigate(href)}
                       className="cursor-pointer border-b border-separator transition-colors last:border-b-0 hover:bg-surface-secondary"
                     >
-                      <td className="num px-2.5 py-2 text-right text-xs text-muted">{index + 1}</td>
+                      <td className="num px-2.5 py-2 text-right text-xs text-muted">{locked ? item.rank : index + 1}</td>
                       <td className="max-w-56 px-2.5 py-2">
                         <Link
                           to={href}
@@ -210,6 +222,92 @@ export default function RankingPage() {
         </>
       )}
     </article>
+  )
+}
+
+// 表格总列数（含按屏宽隐藏的列），占位行横跨整张表
+const COLUMN_COUNT = 6 + FACTORS.length
+
+// 占位行里色块的宽度，固定写死：每次渲染一样，也不含任何真实数据
+const GHOST_ROWS = [
+  [62, 70, 48],
+  [48, 66, 56],
+  [70, 58, 44],
+  [54, 72, 52],
+  [44, 62, 60],
+  [66, 54, 46],
+  [52, 68, 50],
+  [60, 50, 58],
+]
+
+/**
+ * 未登录的预览：排在表格最上面，用模糊的占位行代表被锁住的前几名，上面浮一张解锁卡片；
+ * 下面一条分隔，接着是后端给的最后几名真实数据。
+ */
+function LockedRows({ hidden, from, to }: { hidden: number; from: number; to: number }) {
+  const next = '/rank'
+  return (
+    <>
+      <tr className="border-b border-separator">
+        <td colSpan={COLUMN_COUNT} className="p-0">
+          <div className="relative min-h-[24rem] overflow-hidden">
+            {/* 占位行：纯装饰 */}
+            <div aria-hidden className="pointer-events-none blur-[3px] select-none">
+              {GHOST_ROWS.map(([name, industry, bar], i) => (
+                <div key={i} className="flex h-12 items-center gap-4 border-b border-separator px-2.5 last:border-b-0">
+                  <span className="num w-7 text-right text-xs text-muted">{i + 1}</span>
+                  <span className="flex w-40 flex-col gap-1.5">
+                    <span className="h-2.5 rounded bg-foreground/25" style={{ width: `${name}%` }} />
+                    <span className="h-2 w-10 rounded bg-foreground/12" />
+                  </span>
+                  <span className="hidden w-36 lg:block">
+                    <span className="block h-2 rounded bg-foreground/12" style={{ width: `${industry}%` }} />
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <span className="num w-7 text-right text-base font-semibold text-success">{90 - i * 2}</span>
+                    <span className="h-5 w-12 rounded-full bg-success/25" />
+                  </span>
+                  <span className="ml-auto hidden gap-5 md:flex">
+                    {FACTORS.map((factor) => (
+                      <span key={factor.id} className="h-2.5 w-6 rounded bg-success/30" />
+                    ))}
+                  </span>
+                  <span className="hidden h-2.5 rounded bg-foreground/15 sm:block" style={{ width: `${bar}px` }} />
+                </div>
+              ))}
+            </div>
+
+            {/* 渐隐遮罩 + 解锁卡片 */}
+            <div className="absolute inset-0 grid place-items-center bg-gradient-to-b from-background/30 via-background/70 to-background/95 p-4">
+              <div className="w-full max-w-md rounded-2xl border border-border bg-[var(--overlay)] p-6 text-center shadow-xl">
+                <span className="mx-auto grid size-11 place-items-center rounded-full bg-accent/15 text-accent" aria-hidden>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <rect x="4" y="11" width="16" height="10" rx="2" />
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                  </svg>
+                </span>
+                <p className="m-0 mt-3 text-lg font-semibold">{t('ranking.unlockTitle', { hidden })}</p>
+                <p className="m-0 mt-1.5 text-sm text-muted">{t('ranking.unlockHint')}</p>
+                <Link
+                  to={`/login?next=${encodeURIComponent(next)}`}
+                  className="btn-glow mt-6 min-w-44 px-7 py-2.5 text-sm"
+                >
+                  {t('ranking.loginToUnlock')}
+                  <span className="btn-glow-arrow" aria-hidden>
+                    →
+                  </span>
+                </Link>
+              </div>
+            </div>
+          </div>
+        </td>
+      </tr>
+      <tr className="border-b border-separator bg-surface-secondary/60">
+        <td colSpan={COLUMN_COUNT} className="px-2.5 py-1.5 text-center text-xs text-muted">
+          {t('ranking.previewDivider', { from, to })}
+        </td>
+      </tr>
+    </>
   )
 }
 

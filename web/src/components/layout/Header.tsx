@@ -140,7 +140,7 @@ function AccountMenu() {
     return (
       <Link
         to={`/login?next=${encodeURIComponent(pathname + search)}`}
-        className="shrink-0 rounded-lg bg-accent px-3 py-1 text-xs font-medium whitespace-nowrap text-accent-foreground no-underline hover:opacity-90"
+        className="btn-glow shrink-0 rounded-lg px-3.5 py-1 text-xs whitespace-nowrap"
       >
         {t('auth.login')}
       </Link>

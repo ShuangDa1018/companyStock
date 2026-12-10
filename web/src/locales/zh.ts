@@ -631,6 +631,10 @@ export const zh = {
 
   'ranking.title': '美股长线排行榜',
   'ranking.intro': '市值前 {pool} 家美股，按买入评分从高到低排列，每个交易日收盘后更新。评分规则和公司页一致，点表头可按单项排序。',
+  'ranking.unlockTitle': '登录解锁前 {hidden} 名',
+  'ranking.unlockHint': '评分最高的公司都在上面。登录后看完整排名、板块筛选和六项得分，注册免费。',
+  'ranking.loginToUnlock': '登录 / 注册',
+  'ranking.previewDivider': '未登录可看：第 {from}–{to} 名',
   'ranking.asOf': '数据截至 {date} 收盘（美东）',
   'ranking.failed': '{failed} 家数据不全未上榜',
   'ranking.building': '正在计算排行榜，第一次需要几分钟',

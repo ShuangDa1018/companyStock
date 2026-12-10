@@ -1,7 +1,7 @@
 import { Card, Skeleton } from '@heroui/react'
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import type { QuoteLite, RankItem, Ranking } from '../../shared/types'
+import type { HeatItem, Heatmap, QuoteLite } from '../../shared/types'
 import { Change } from '../components/ui/Change'
 import { useDocumentTitle } from '../hooks/misc'
 import { useApi } from '../hooks/useApi'
@@ -18,18 +18,18 @@ import { sectorName } from '../lib/sectors'
  */
 export default function CompaniesPage() {
   useDocumentTitle(t('companies.title'))
-  const ranking = useApi<Ranking>(api.ranking('us'), { refreshMs: 60_000 })
-  const sectors = useMemo(() => groupSectors(ranking.data?.items ?? []), [ranking.data])
+  const heat = useApi<Heatmap>(api.heatmap('us'), { refreshMs: 60_000 })
+  const sectors = useMemo(() => groupSectors(heat.data?.items ?? []), [heat.data])
   const status =
-    ranking.loading && !ranking.data ? 'loading' : ranking.error ? 'error' : !sectors.length ? 'empty' : 'ready'
+    heat.loading && !heat.data ? 'loading' : heat.error ? 'error' : !sectors.length ? 'empty' : 'ready'
   const fallback =
-    status === 'error' ? ranking.error : ranking.data?.building ? t('ranking.building') : t('ranking.empty')
+    status === 'error' ? heat.error : heat.data?.building ? t('ranking.building') : t('ranking.empty')
 
   return (
     <div className="space-y-12">
       <FeaturedCompanies />
-      <SectorChanges sectors={sectors} asOf={ranking.data?.asOf} status={status} fallback={fallback} />
-      <SectorHeatmap sectors={sectors} asOf={ranking.data?.asOf} status={status} fallback={fallback} />
+      <SectorChanges sectors={sectors} asOf={heat.data?.asOf} status={status} fallback={fallback} />
+      <SectorHeatmap sectors={sectors} asOf={heat.data?.asOf} status={status} fallback={fallback} />
     </div>
   )
 }
@@ -157,11 +157,11 @@ function tileClass(change: number | null): string {
 const W = 1200
 const H = 640
 
-type Sector = { name: string; cap: number; change: number | null; up: number; down: number; items: RankItem[] }
+type Sector = { name: string; cap: number; change: number | null; up: number; down: number; items: HeatItem[] }
 
 /** 按板块分组：板块按总市值降序，板块内公司按市值降序；板块涨跌按市值加权 */
-function groupSectors(all: RankItem[]): Sector[] {
-  const groups = new Map<string, RankItem[]>()
+function groupSectors(all: HeatItem[]): Sector[] {
+  const groups = new Map<string, HeatItem[]>()
   for (const item of all) {
     if (!item.marketCap || item.marketCap <= 0) continue
     const list = groups.get(item.sector) ?? []
@@ -293,7 +293,7 @@ function SectorBlock({ sector, rect }: { sector: Sector; rect: Rect }) {
   )
 }
 
-function Tile({ item, rect, parent, sector }: { item: RankItem; rect: Rect; parent: Rect; sector: string }) {
+function Tile({ item, rect, parent, sector }: { item: HeatItem; rect: Rect; parent: Rect; sector: string }) {
   const name = isEn() ? item.nameEn || item.name : item.name
   // 按逻辑尺寸决定显示多少文字，太小的块只留颜色
   const showCode = rect.w > 34 && rect.h > 18

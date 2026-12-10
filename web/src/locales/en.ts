@@ -630,6 +630,10 @@ export const en: Record<MessageKey, string> = {
 
   'ranking.title': 'US long-term rankings',
   'ranking.intro': 'The {pool} largest US stocks by market cap, ranked by buy score and updated after each trading day\'s close. Same rules as the company page; click a column to sort by it.',
+  'ranking.unlockTitle': 'Log in to unlock the top {hidden}',
+  'ranking.unlockHint': 'The highest-scoring companies are up here. Log in for the full ranking, sector filters and all six scores. Signing up is free.',
+  'ranking.loginToUnlock': 'Log in / Sign up',
+  'ranking.previewDivider': 'Visible without logging in: #{from}–{to}',
   'ranking.asOf': 'Data as of {date} close (ET)',
   'ranking.failed': '{failed} left out for incomplete data',
   'ranking.building': 'Building the rankings. The first run takes a few minutes.',

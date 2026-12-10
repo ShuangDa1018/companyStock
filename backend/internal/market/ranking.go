@@ -41,6 +41,7 @@ type RankItem struct {
 	Currency      string          `json:"currency"`
 	Score         *int            `json:"score"`
 	Factors       map[string]*int `json:"factors"`
+	Rank          int             `json:"rank"` // 在整份榜单里的名次，从 1 开始；返回时按顺序填
 }
 
 // RankProgress 正在计算时的进度。
@@ -58,6 +59,8 @@ type Ranking struct {
 	Failed    int           `json:"failed"`    // 抓不到数据、没进榜的家数
 	Items     []RankItem    `json:"items"`
 	Building  *RankProgress `json:"building,omitempty"`
+	Total     int           `json:"total"`            // 整份榜单的家数
+	Locked    bool          `json:"locked,omitempty"` // 未登录的预览：Items 只有末尾几家
 }
 
 var (
@@ -317,10 +320,59 @@ func LoadRanking(market string) (*Ranking, error) {
 	out := &Ranking{Market: market, Items: []RankItem{}}
 	if cur != nil {
 		snapshot := *cur
+		// 复制一份再填名次，不改共享的那份
+		snapshot.Items = append([]RankItem(nil), cur.Items...)
+		for i := range snapshot.Items {
+			snapshot.Items[i].Rank = i + 1
+		}
 		out = &snapshot
 	}
+	out.Total = len(out.Items)
 	if rankBusy.Load() {
 		out.Building = &RankProgress{Done: int(rankDone.Load()), Total: int(rankTotal.Load())}
 	}
 	return out, nil
+}
+
+// HeatItem 行业热力图的一格：只有行情和板块，不含评分（评分是登录后才能看的排行榜内容）。
+type HeatItem struct {
+	Secid         string   `json:"secid"`
+	Code          string   `json:"code"`
+	Name          string   `json:"name"`
+	NameEn        string   `json:"nameEn"`
+	Sector        string   `json:"sector"`
+	MarketCap     *float64 `json:"marketCap"`
+	ChangePercent *float64 `json:"changePercent"`
+}
+
+// Heatmap 给 /api/heatmap：与排行榜同一批股票、同一个交易日，公开可看。
+type Heatmap struct {
+	Market   string        `json:"market"`
+	AsOf     string        `json:"asOf"`
+	Items    []HeatItem    `json:"items"`
+	Building *RankProgress `json:"building,omitempty"`
+}
+
+func LoadHeatmap(market string) (*Heatmap, error) {
+	r, err := LoadRanking(market)
+	if err != nil {
+		return nil, err
+	}
+	out := &Heatmap{Market: r.Market, AsOf: r.AsOf, Items: make([]HeatItem, 0, len(r.Items)), Building: r.Building}
+	for _, it := range r.Items {
+		out.Items = append(out.Items, HeatItem{
+			Secid: it.Secid, Code: it.Code, Name: it.Name, NameEn: it.NameEn, Sector: it.Sector,
+			MarketCap: it.MarketCap, ChangePercent: it.ChangePercent,
+		})
+	}
+	return out, nil
+}
+
+// PreviewRanking 未登录时的预览：只给整份榜单的最后 n 家（名次保留，如共 300 家时给 291–300），其余要登录才能看。
+func PreviewRanking(r *Ranking, n int) *Ranking {
+	out := *r
+	out.Locked = true
+	start := max(0, len(r.Items)-n)
+	out.Items = append([]RankItem(nil), r.Items[start:]...)
+	return &out
 }

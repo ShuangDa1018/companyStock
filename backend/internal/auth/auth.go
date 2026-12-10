@@ -172,6 +172,19 @@ func CurrentUser(r *http.Request) (*User, error) {
 	return store.userByID(r.Context(), id)
 }
 
+type ctxKey struct{}
+
+// WithUser 把当前用户（可以是 nil）放进 context，给不直接拿 *http.Request 的处理函数用。
+func WithUser(ctx context.Context, u *User) context.Context {
+	return context.WithValue(ctx, ctxKey{}, u)
+}
+
+// UserFrom 取 WithUser 放进去的用户；没登录返回 nil。
+func UserFrom(ctx context.Context) *User {
+	u, _ := ctx.Value(ctxKey{}).(*User)
+	return u
+}
+
 // ---- 处理函数 ----
 
 func handleMe(w http.ResponseWriter, r *http.Request) {

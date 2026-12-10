@@ -313,6 +313,18 @@ export type RankItem = {
   currency: string
   score: number | null
   factors: Record<'valuation' | 'profit' | 'growth' | 'health' | 'entry' | 'consensus', number | null>
+  /** 在整份榜单里的名次，从 1 开始 */
+  rank: number
+}
+
+/** 行业热力图的一格：只有行情和板块，不含评分（/api/heatmap，公开） */
+export type HeatItem = Pick<RankItem, 'secid' | 'code' | 'name' | 'nameEn' | 'sector' | 'marketCap' | 'changePercent'>
+
+export type Heatmap = {
+  market: 'us'
+  asOf: string
+  items: HeatItem[]
+  building?: { done: number; total: number }
 }
 
 export type Ranking = {
@@ -325,4 +337,8 @@ export type Ranking = {
   items: RankItem[]
   /** 正在计算时的进度 */
   building?: { done: number; total: number }
+  /** 整份榜单的家数 */
+  total: number
+  /** 未登录的预览：items 只有排名最后的几家 */
+  locked?: boolean
 }

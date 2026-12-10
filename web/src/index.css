@@ -163,3 +163,92 @@
     animation: none;
   }
 }
+
+/*
+ * 主要行动按钮（登录等）：和站名同一套蓝→青渐变。
+ * 一道高光每隔几秒扫过；背后一圈渐变光晕缓慢呼吸；悬停时上浮、光晕变亮、高光立即再扫一次，箭头右移。
+ */
+@keyframes btn-glow-sheen {
+  0%, 60% { background-position: 220% 0, 0 0; }
+  100% { background-position: -120% 0, 0 0; }
+}
+
+@keyframes btn-glow-breathe {
+  0%, 100% { opacity: 0.45; transform: scale(0.96); }
+  50% { opacity: 0.75; transform: scale(1.02); }
+}
+
+@utility btn-glow {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.75rem;
+  color: #fff;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  background-image:
+    linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.45) 50%, transparent 62%),
+    linear-gradient(90deg, var(--accent), #00bcd4);
+  background-size: 220% 100%, 100% 100%;
+  background-repeat: no-repeat;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    0 6px 20px -6px color-mix(in srgb, var(--accent) 70%, transparent);
+  animation: btn-glow-sheen 4.5s ease-in-out infinite;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+
+  /* 背后的光晕 */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    z-index: -1;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--accent), #00bcd4);
+    filter: blur(14px);
+    animation: btn-glow-breathe 3s ease-in-out infinite;
+    transition: opacity 0.2s ease;
+  }
+
+  &:hover {
+    color: #fff;
+    transform: translateY(-1px);
+    animation-duration: 1s;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.3),
+      0 10px 28px -6px color-mix(in srgb, var(--accent) 85%, transparent);
+  }
+  &:hover::after {
+    animation: none;
+    opacity: 0.95;
+  }
+  &:active {
+    transform: translateY(0) scale(0.98);
+  }
+  &:focus-visible {
+    outline: 2px solid #00bcd4;
+    outline-offset: 3px;
+  }
+
+  & .btn-glow-arrow {
+    transition: transform 0.2s ease;
+  }
+  &:hover .btn-glow-arrow {
+    transform: translateX(3px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    &::after {
+      animation: none;
+      opacity: 0.55;
+    }
+    &:hover {
+      transform: none;
+    }
+  }
+}
