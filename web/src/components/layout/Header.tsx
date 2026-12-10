@@ -1,4 +1,4 @@
-import { Dropdown, Header as MenuHeader, Kbd, type Selection } from '@heroui/react'
+import { Dropdown, Header as MenuHeader, type Selection } from '@heroui/react'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { displayName, logout, useAuth } from '../../lib/auth'
@@ -61,11 +61,6 @@ export function Header() {
             <div className="hidden md:block">
               <SearchBox size="compact" shortcut />
             </div>
-          )}
-          {home ? null : (
-            <Kbd className="hidden lg:inline-flex" aria-hidden>
-              /
-            </Kbd>
           )}
           <SettingsMenu />
           <AccountMenu />

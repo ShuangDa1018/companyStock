@@ -8,17 +8,18 @@ import { useApi } from '../hooks/useApi'
 import { api } from '../lib/api'
 import { formatMoney, formatPct, formatPrice } from '../lib/format'
 import { isEn, t } from '../lib/i18n'
-import { MARKETS, useMarket } from '../lib/market'
+import { MARKETS, type MarketId, useMarket } from '../lib/market'
 import { FEATURED } from '../lib/markets'
 import { sectorName } from '../lib/sectors'
 
 /**
- * 公司栏的总览页：精选公司 + 行业涨跌（上一交易日）+ 美股行业热力图。
+ * 公司栏的总览页：精选公司 + 行业涨跌（上一交易日）+ 行业热力图，市场跟随顶栏的市场选择（美股 / A 股）。
  * 点任一家公司进入详情页；详情页左上角可返回这里。
  */
 export default function CompaniesPage() {
   useDocumentTitle(t('companies.title'))
-  const heat = useApi<Heatmap>(api.heatmap('us'), { refreshMs: 60_000 })
+  const market = useMarket()
+  const heat = useApi<Heatmap>(api.heatmap(market), { refreshMs: 60_000 })
   const sectors = useMemo(() => groupSectors(heat.data?.items ?? []), [heat.data])
   const status =
     heat.loading && !heat.data ? 'loading' : heat.error ? 'error' : !sectors.length ? 'empty' : 'ready'
@@ -29,7 +30,7 @@ export default function CompaniesPage() {
     <div className="space-y-12">
       <FeaturedCompanies />
       <SectorChanges sectors={sectors} asOf={heat.data?.asOf} status={status} fallback={fallback} />
-      <SectorHeatmap sectors={sectors} asOf={heat.data?.asOf} status={status} fallback={fallback} />
+      <SectorHeatmap sectors={sectors} asOf={heat.data?.asOf} status={status} fallback={fallback} market={market} />
     </div>
   )
 }
@@ -155,7 +156,7 @@ function tileClass(change: number | null): string {
 
 // 热力图画布的逻辑尺寸（宽:高），渲染时按百分比铺满容器
 const W = 1200
-const H = 640
+const H = 800
 
 type Sector = { name: string; cap: number; change: number | null; up: number; down: number; items: HeatItem[] }
 
@@ -236,24 +237,32 @@ function SectorChanges({ sectors, asOf, status, fallback }: SectionProps) {
   )
 }
 
-function SectorHeatmap({ sectors, asOf, status, fallback }: SectionProps) {
-  const layout = useMemo(() => squarify(sectors, (sector) => sector.cap, { x: 0, y: 0, w: W, h: H }), [sectors])
+function SectorHeatmap({ sectors, asOf, status, fallback, market }: SectionProps & { market: MarketId }) {
+  // 市值差距上千倍，小公司按真实比例只剩一条细线写不下代码；给每家设一个最小面积（总市值的 0.08%）
+  const minCap = useMemo(() => sectors.reduce((sum, s) => sum + s.cap, 0) * 0.0008, [sectors])
+  const layout = useMemo(
+    () =>
+      squarify(sectors, (sector) => sector.items.reduce((sum, i) => sum + Math.max(i.marketCap ?? 0, minCap), 0), {
+        x: 0, y: 0, w: W, h: H,
+      }),
+    [sectors, minCap],
+  )
 
   return (
     <section>
       <SectionTitle
-        title={t('companies.heatmap')}
+        title={t('companies.heatmap', { market: t(`ranking.market.${market}`) })}
         hint={asOf ? t('companies.heatmapHint', { date: asOf }) : t('companies.heatmapHintNoDate')}
       />
       {status === 'loading' ? (
-        <Skeleton className="aspect-[15/8] w-full rounded-xl" />
+        <Skeleton className="aspect-[3/2] w-full rounded-xl" />
       ) : status !== 'ready' ? (
         <p className="text-sm text-muted">{fallback}</p>
       ) : (
         <>
-          <div className="relative aspect-[15/8] w-full overflow-hidden rounded-xl border border-border bg-background">
+          <div className="relative aspect-[3/2] w-full overflow-hidden rounded-xl border border-border bg-background">
             {layout.map(({ item: sector, rect }) => (
-              <SectorBlock key={sector.name || 'other'} sector={sector} rect={rect} />
+              <SectorBlock key={sector.name || 'other'} sector={sector} rect={rect} minCap={minCap} />
             ))}
           </div>
           <Legend />
@@ -265,11 +274,11 @@ function SectorHeatmap({ sectors, asOf, status, fallback }: SectionProps) {
 
 const pct = (value: number, of: number) => `${(value / of) * 100}%`
 
-function SectorBlock({ sector, rect }: { sector: Sector; rect: Rect }) {
+function SectorBlock({ sector, rect, minCap }: { sector: Sector; rect: Rect; minCap: number }) {
   // 板块标题占一条，公司块铺在下面
   const header = rect.h > 60 && rect.w > 80 ? 18 : 0
   const inner = { x: 0, y: header, w: rect.w, h: rect.h - header }
-  const tiles = squarify(sector.items, (item) => item.marketCap ?? 0, inner)
+  const tiles = squarify(sector.items, (item) => Math.max(item.marketCap ?? 0, minCap), inner)
   const label = sectorName(sector.name)
 
   return (
@@ -293,13 +302,32 @@ function SectorBlock({ sector, rect }: { sector: Sector; rect: Rect }) {
   )
 }
 
+// A 股代码是 6 位数字，看不出是哪家公司，方块上改写中文简称；美股写代码（AAPL 这类本身就好认）
+const isCnCode = (code: string) => /^\d{6}$/.test(code)
+
+/** 估算文字宽度：汉字按一个字号宽，字母数字约 0.62 个字号宽 */
+function textWidth(text: string, px: number): number {
+  let width = 0
+  for (const ch of text) width += /[\u3000-\u9fff\uff00-\uffef]/.test(ch) ? px : px * 0.62
+  return width
+}
+
 function Tile({ item, rect, parent, sector }: { item: HeatItem; rect: Rect; parent: Rect; sector: string }) {
   const name = isEn() ? item.nameEn || item.name : item.name
-  // 按逻辑尺寸决定显示多少文字，太小的块只留颜色
-  const showCode = rect.w > 34 && rect.h > 18
-  const showChange = rect.w > 46 && rect.h > 34
+  const cn = isCnCode(item.code)
+  const label = cn ? item.name : item.code
+  // 按逻辑尺寸决定字号：大块 16px、普通 10px、小块 8px；横排放不下时，中文名两字一行折行，再不行改竖排
   const big = rect.w > 110 && rect.h > 70
+  const tiny = rect.w <= 34 || rect.h <= 18
+  const px = big ? 16 : tiny ? 8 : 10
+  const horizontal = rect.h > px + 3 && rect.w > textWidth(label, px) + 4
+  const lines = Math.ceil([...label].length / 2)
+  const wrapped = !horizontal && cn && rect.w > 8 * 2 + 3 && rect.h > lines * 8 * 1.15 + 3
+  const vertical = !horizontal && !wrapped && rect.w > 10 && rect.h > textWidth(label, 8) + 4
+  const showLabel = horizontal || wrapped || vertical
+  const showChange = rect.w > 46 && rect.h > 34
   const title = `${name} (${item.code}) · ${sector}\n${formatPct(item.changePercent, true, 2)} · ${formatMoney(item.marketCap, null)}`
+  const size = vertical || wrapped ? 'text-[8px]' : big ? 'text-base' : tiny ? 'text-[8px]' : 'text-[10px]'
 
   return (
     <Link
@@ -314,9 +342,19 @@ function Tile({ item, rect, parent, sector }: { item: HeatItem; rect: Rect; pare
         height: pct(rect.h, parent.h),
       }}
     >
-      {showCode ? <span className={`num font-semibold ${big ? 'text-base' : 'text-[10px]'}`}>{item.code}</span> : null}
+      {showLabel ? (
+        <span
+          className={`${cn ? '' : 'num'} font-semibold ${size} ${
+            wrapped ? 'w-[2em] leading-[1.15] break-all' : vertical ? 'whitespace-nowrap [writing-mode:vertical-rl]' : 'whitespace-nowrap'
+          }`}
+        >
+          {label}
+        </span>
+      ) : null}
       {showChange ? (
-        <span className={`num opacity-90 ${big ? 'text-xs' : 'text-[9px]'}`}>{formatPct(item.changePercent, true, 2)}</span>
+        <span className={`num opacity-90 ${big ? 'text-xs' : 'text-[9px]'}`}>
+          {formatPct(item.changePercent, true, 2)}
+        </span>
       ) : null}
     </Link>
   )
@@ -329,7 +367,10 @@ function Legend() {
       <span>{t('companies.heatmapLegend')}</span>
       <div className="flex items-center gap-0.5">
         {steps.map((step) => (
-          <span key={step} className={`num grid h-5 w-10 place-items-center text-[10px] ${tileClass(step === 0 ? null : step / 100)}`}>
+          <span
+            key={step}
+            className={`num grid h-5 w-10 place-items-center text-[10px] ${tileClass(step === 0 ? null : step / 100)}`}
+          >
             {step > 0 ? '+' : ''}
             {step === 0 ? '0' : step}%
           </span>

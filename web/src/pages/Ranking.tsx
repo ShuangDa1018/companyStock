@@ -1,5 +1,5 @@
 import { Chip, ProgressBar, Skeleton } from '@heroui/react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import type { RankItem, Ranking } from '../../shared/types'
 import { Change } from '../components/ui/Change'
@@ -8,6 +8,7 @@ import { useApi } from '../hooks/useApi'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { formatMoney } from '../lib/format'
+import { useMarket } from '../lib/market'
 import { isEn, t } from '../lib/i18n'
 import { sectorName } from '../lib/sectors'
 import { FACTORS, verdictOf } from '../lib/score'
@@ -33,19 +34,28 @@ function factorTone(score: number | null): string {
 }
 
 /**
- * 美股长线排行榜：市值前 300 家按买入评分排序，可按板块筛选、按任一项排序。
+ * 长线排行榜（美股 / A 股，由顶栏的市场选择决定）：市值前 300 家按买入评分排序，可按板块筛选、按任一项排序。
  * 分数由后端每个交易日收盘后批量算好（backend/internal/market/ranking.go），规则和公司页评分卡相同。
  */
 export default function RankingPage() {
-  useDocumentTitle(t('ranking.title'))
+  const market = useMarket()
+  const title = t('ranking.titleOf', { market: t(`ranking.market.${market}`) })
+  useDocumentTitle(title)
   const navigate = useNavigate()
   const auth = useAuth()
   // 未登录时后端只给最后几名（data.locked）。路径带上登录状态，登录 / 退出后不会命中另一种状态的缓存
-  const path = auth.loading ? null : `${api.ranking('us')}${auth.user ? `&u=${auth.user.id}` : ''}`
+  const path = auth.loading ? null : `${api.ranking(market)}${auth.user ? `&u=${auth.user.id}` : ''}`
   const { data, error, loading } = useApi<Ranking>(path, { refreshMs: 15_000 })
   const locked = Boolean(data?.locked)
   const [sector, setSector] = useState<string | null>(null)
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'score', desc: true })
+
+  // 切换市场：板块筛选清空，排序回到总分
+  // 顶栏换市场：板块筛选清空，排序回到总分
+  useEffect(() => {
+    setSector(null)
+    setSort({ key: 'score', desc: true })
+  }, [market])
 
   const items = useMemo(() => data?.items ?? [], [data])
 
@@ -78,9 +88,9 @@ export default function RankingPage() {
     <article>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="m-0 text-2xl font-semibold tracking-tight sm:text-3xl">{t('ranking.title')}</h1>
+          <h1 className="m-0 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
           <p className="m-0 mt-2 max-w-2xl text-sm text-muted">
-            {t('ranking.intro', { pool: data?.pool || 300 })}{' '}
+            {t('ranking.intro', { pool: data?.pool || 300, market: t(`ranking.market.${market}`) })}{' '}
             <Link to="/method" className="text-link no-underline hover:underline">
               {t('company.scoreCard.howScoreWorks')}
             </Link>
@@ -88,7 +98,7 @@ export default function RankingPage() {
         </div>
         {data?.asOf ? (
           <p className="m-0 text-xs text-muted">
-            {t('ranking.asOf', { date: data.asOf })}
+            {t(market === 'cn' ? 'ranking.asOfCn' : 'ranking.asOf', { date: data.asOf })}
             {data.failed ? ` · ${t('ranking.failed', { failed: data.failed })}` : ''}
           </p>
         ) : null}
@@ -152,13 +162,17 @@ export default function RankingPage() {
                   {FACTORS.map((factor) => (
                     <SortHeader key={factor.id} label={factor.name} id={factor.id} sort={sort} onSort={onSort} hideBelow="md" />
                   ))}
-                  <SortHeader label={t('ranking.marketCap')} id="marketCap" sort={sort} onSort={onSort} hideBelow="sm" />
+                  <SortHeader label={t(market === 'cn' ? 'ranking.marketCapCn' : 'ranking.marketCap')} id="marketCap" sort={sort} onSort={onSort} hideBelow="sm" />
                   <SortHeader label={t('ranking.change')} id="change" sort={sort} onSort={onSort} hideBelow="xl" />
                 </tr>
               </thead>
               <tbody>
                 {locked && items.length ? (
-                  <LockedRows hidden={(data?.total ?? 0) - items.length} from={items[0].rank} to={items[items.length - 1].rank} />
+                  <LockedRows
+                    hidden={(data?.total ?? 0) - items.length}
+                    from={items[0].rank}
+                    to={items[items.length - 1].rank}
+                  />
                 ) : null}
                 {rows.map((item, index) => {
                   const verdict = item.score == null ? null : verdictOf(item.score)

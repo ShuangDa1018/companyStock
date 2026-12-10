@@ -130,8 +130,8 @@ export const api = {
   english: (secid: string) => `/api/english?secid=${encodeURIComponent(secid)}`,
   chart: (secid: string, range: string) =>
     `/api/chart?secid=${encodeURIComponent(secid)}&range=${encodeURIComponent(range)}`,
-  ranking: (market: 'us') => `/api/ranking?market=${market}`,
-  heatmap: (market: 'us') => `/api/heatmap?market=${market}`,
+  ranking: (market: 'us' | 'cn') => `/api/ranking?market=${market}`,
+  heatmap: (market: 'us' | 'cn') => `/api/heatmap?market=${market}`,
   options: (symbol: string, month?: string | null) =>
     `/api/options?symbol=${encodeURIComponent(symbol)}${month ? `&month=${encodeURIComponent(month)}` : ''}`,
 }

@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// 美股长线排行榜：市值前 N 家（默认 300），每个交易日收盘后逐家抓公司数据、用 score.go 打分，
+// 长线排行榜（美股、A 股各一份）：市值前 N 家（默认 300），每个交易日收盘后逐家抓公司数据、用 score.go 打分，
 // 整份结果存库（每个市场只留最新一份）。页面读的是存好的结果，不现算。
 //
 // 环境变量：
@@ -21,9 +21,37 @@ import (
 
 const (
 	rankMarketUS = "us"
-	// 收盘后多久开始算：等行情源把收盘价落定
-	rankRunHour, rankRunMinute = 17, 0
-	rankWorkers                = 3
+	rankMarketCN = "cn"
+	rankWorkers  = 3
+)
+
+// rankSpec 一个市场的排行榜怎么算：什么时候算（当地时间，收盘后留出时间等收盘价落定）、股票池从哪来。
+type rankSpec struct {
+	market       string
+	loc          func() *time.Location
+	hour, minute int
+	pool         func(ctx context.Context, n int) ([]rankCandidate, error)
+}
+
+// rankState 一个市场的当前榜单和计算进度。
+type rankState struct {
+	spec    rankSpec
+	mu      sync.RWMutex
+	current *Ranking // 最近一份算好的
+	busy    atomic.Bool
+	done    atomic.Int64
+	total   atomic.Int64
+}
+
+var (
+	usRankSpec = rankSpec{market: rankMarketUS, loc: newYork, hour: 17, minute: 0, pool: usRankPool}
+	cnRankSpec = rankSpec{market: rankMarketCN, loc: shanghai, hour: 16, minute: 0, pool: cnRankPool}
+	rankStates = map[string]*rankState{
+		rankMarketUS: {spec: usRankSpec},
+		rankMarketCN: {spec: cnRankSpec},
+	}
+	// 同一时间只算一个市场，避免两边同时抓数据把数据源打到限流
+	rankBuildMu sync.Mutex
 )
 
 // RankItem 排行榜的一行。
@@ -31,8 +59,8 @@ type RankItem struct {
 	Secid         string          `json:"secid"`
 	Code          string          `json:"code"`
 	Name          string          `json:"name"`   // 中文简称（东方财富）
-	NameEn        string          `json:"nameEn"` // 英文名（Nasdaq）
-	Sector        string          `json:"sector"` // Nasdaq 大类板块，英文原文；前端按语言翻译
+	NameEn        string          `json:"nameEn"` // 英文名（Nasdaq）；A 股为空
+	Sector        string          `json:"sector"` // Nasdaq 大类板块英文原文（A 股由申万行业归类）；前端按语言翻译
 	Industry      string          `json:"industry"`
 	IndustryZh    string          `json:"industryZh"`
 	MarketCap     *float64        `json:"marketCap"`
@@ -53,7 +81,7 @@ type RankProgress struct {
 // Ranking 一个市场的排行榜。Items 按总分从高到低，没有总分的排在最后。
 type Ranking struct {
 	Market    string        `json:"market"`
-	AsOf      string        `json:"asOf"`      // 对应的美股交易日（纽约时间）YYYY-MM-DD
+	AsOf      string        `json:"asOf"`      // 对应的交易日（当地时间）YYYY-MM-DD
 	UpdatedAt string        `json:"updatedAt"` // 算完的时间，RFC3339
 	Pool      int           `json:"pool"`      // 股票池大小
 	Failed    int           `json:"failed"`    // 抓不到数据、没进榜的家数
@@ -62,14 +90,6 @@ type Ranking struct {
 	Total     int           `json:"total"`            // 整份榜单的家数
 	Locked    bool          `json:"locked,omitempty"` // 未登录的预览：Items 只有末尾几家
 }
-
-var (
-	rankMu      sync.RWMutex
-	rankCurrent *Ranking // 最近一份算好的
-	rankBusy    atomic.Bool
-	rankDone    atomic.Int64
-	rankTotal   atomic.Int64
-)
 
 var (
 	nyOnce sync.Once
@@ -95,9 +115,9 @@ func rankPoolSize() int {
 }
 
 // latestSession 最近一个已经过了计算时间的交易日（只跳过周末，不处理节假日：节假日多算一次也无妨）。
-func latestSession(now time.Time) time.Time {
-	t := now.In(newYork())
-	day := time.Date(t.Year(), t.Month(), t.Day(), rankRunHour, rankRunMinute, 0, 0, t.Location())
+func (spec rankSpec) latestSession(now time.Time) time.Time {
+	t := now.In(spec.loc())
+	day := time.Date(t.Year(), t.Month(), t.Day(), spec.hour, spec.minute, 0, 0, t.Location())
 	if t.Before(day) {
 		day = day.AddDate(0, 0, -1)
 	}
@@ -107,9 +127,9 @@ func latestSession(now time.Time) time.Time {
 	return day
 }
 
-// nextRun 下一次计算时间：下一个工作日的 17:00（纽约）。
-func nextRun(now time.Time) time.Time {
-	day := latestSession(now).AddDate(0, 0, 1)
+// nextRun 下一次计算时间：下一个工作日的计算时刻（当地时间）。
+func (spec rankSpec) nextRun(now time.Time) time.Time {
+	day := spec.latestSession(now).AddDate(0, 0, 1)
 	for day.Weekday() == time.Saturday || day.Weekday() == time.Sunday {
 		day = day.AddDate(0, 0, 1)
 	}
@@ -121,37 +141,54 @@ func startRanking() {
 		log.Printf("[ranking] RANKING=off，不计算排行榜")
 		return
 	}
-	go func() {
-		ctx := bgCtx
-		if r, err := ranks.getRanking(ctx, rankMarketUS); err != nil {
-			log.Printf("[ranking] 读取已存排行榜失败：%v", err)
-		} else if r != nil {
-			rankMu.Lock()
-			rankCurrent = r
-			rankMu.Unlock()
-		}
-		for {
-			due := latestSession(time.Now()).Format("2006-01-02")
-			rankMu.RLock()
-			stale := rankCurrent == nil || rankCurrent.AsOf < due
-			rankMu.RUnlock()
-			if stale {
-				buildRanking(ctx, due)
-			}
-			wait := time.Until(nextRun(time.Now()))
-			log.Printf("[ranking] 下次计算 %s 后", wait.Round(time.Minute))
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(wait):
-			}
-		}
-	}()
+	for _, market := range []string{rankMarketUS, rankMarketCN} {
+		go rankStates[market].run(bgCtx)
+	}
 }
 
+// run 一个市场的定时任务：启动时读库里的旧榜，过期就重算，之后每个交易日收盘后算一次。
+func (st *rankState) run(ctx context.Context) {
+	if r, err := ranks.getRanking(ctx, st.spec.market); err != nil {
+		log.Printf("[ranking:%s] 读取已存排行榜失败：%v", st.spec.market, err)
+	} else if r != nil {
+		st.mu.Lock()
+		st.current = r
+		st.mu.Unlock()
+	}
+	for {
+		due := st.spec.latestSession(time.Now()).Format("2006-01-02")
+		st.mu.RLock()
+		stale := st.current == nil || st.current.AsOf < due
+		st.mu.RUnlock()
+		if stale {
+			st.build(ctx, due)
+		}
+		wait := time.Until(st.spec.nextRun(time.Now()))
+		log.Printf("[ranking:%s] 下次计算 %s 后", st.spec.market, wait.Round(time.Minute))
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+	}
+}
+
+// rankCandidate 股票池里的一家：secid 加上列表里带来的名称、板块、市值（公司数据缺的时候兜底）。
 type rankCandidate struct {
-	listing Listing
-	secid   string
+	secid      string
+	nameEn     string
+	sector     string // 统一用 Nasdaq 的大类板块英文名，A 股按申万行业归过来
+	industry   string
+	industryZh string
+	marketCap  *float64
+}
+
+func usRankPool(ctx context.Context, n int) ([]rankCandidate, error) {
+	listings, err := LoadListings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return rankPool(listings, n), nil
 }
 
 // rankPool 市值前 n 家；同一家公司的多类股（GOOG / GOOGL）只留市值最大的一条。
@@ -169,7 +206,10 @@ func rankPool(listings []Listing, n int) []rankCandidate {
 			continue
 		}
 		seen[key] = true
-		out = append(out, rankCandidate{listing: l, secid: l.Market + "." + l.Symbol})
+		out = append(out, rankCandidate{
+			secid: l.Market + "." + l.Symbol, nameEn: CleanListingName(l.Name),
+			sector: l.Sector, industry: l.Industry, industryZh: uspIndustryZh[l.Industry], marketCap: l.MarketCap,
+		})
 	}
 	return out
 }
@@ -181,22 +221,23 @@ func capOrZero(p *float64) float64 {
 	return *p
 }
 
-func buildRanking(ctx context.Context, asOf string) {
-	if !rankBusy.CompareAndSwap(false, true) {
-		return
-	}
-	defer rankBusy.Store(false)
+func (st *rankState) build(ctx context.Context, asOf string) {
+	market := st.spec.market
+	rankBuildMu.Lock()
+	defer rankBuildMu.Unlock()
+	st.busy.Store(true)
+	defer st.busy.Store(false)
+	st.done.Store(0)
+	st.total.Store(0)
 	started := time.Now()
 
-	listings, err := LoadListings(ctx)
-	if err != nil {
-		log.Printf("[ranking] 取不到 Nasdaq 股票列表：%v", err)
+	pool, err := st.spec.pool(ctx, rankPoolSize())
+	if err != nil || len(pool) == 0 {
+		log.Printf("[ranking:%s] 取不到股票池：%v", market, err)
 		return
 	}
-	pool := rankPool(listings, rankPoolSize())
-	rankDone.Store(0)
-	rankTotal.Store(int64(len(pool)))
-	log.Printf("[ranking] 开始计算 %s，股票池 %d 家", asOf, len(pool))
+	st.total.Store(int64(len(pool)))
+	log.Printf("[ranking:%s] 开始计算 %s，股票池 %d 家", market, asOf, len(pool))
 
 	items := make([]*RankItem, len(pool))
 	jobs := make(chan int)
@@ -207,7 +248,7 @@ func buildRanking(ctx context.Context, asOf string) {
 			defer wg.Done()
 			for i := range jobs {
 				items[i] = rankOne(ctx, pool[i])
-				rankDone.Add(1)
+				st.done.Add(1)
 			}
 		}()
 	}
@@ -223,7 +264,7 @@ func buildRanking(ctx context.Context, asOf string) {
 		return
 	}
 
-	r := &Ranking{Market: rankMarketUS, AsOf: asOf, UpdatedAt: time.Now().UTC().Format(time.RFC3339), Pool: len(pool), Items: []RankItem{}}
+	r := &Ranking{Market: market, AsOf: asOf, UpdatedAt: time.Now().UTC().Format(time.RFC3339), Pool: len(pool), Items: []RankItem{}}
 	for _, item := range items {
 		if item == nil {
 			r.Failed++
@@ -234,20 +275,20 @@ func buildRanking(ctx context.Context, asOf string) {
 	sortRanking(r.Items)
 
 	// 大面积失败多半是数据源限流或故障：有旧榜时保留旧榜，不拿残缺结果覆盖
-	rankMu.RLock()
-	hasOld := rankCurrent != nil
-	rankMu.RUnlock()
+	st.mu.RLock()
+	hasOld := st.current != nil
+	st.mu.RUnlock()
 	if hasOld && len(r.Items) < len(pool)*8/10 {
-		log.Printf("[ranking] 只算出 %d / %d 家，保留旧榜", len(r.Items), len(pool))
+		log.Printf("[ranking:%s] 只算出 %d / %d 家，保留旧榜", market, len(r.Items), len(pool))
 		return
 	}
 	if err := ranks.putRanking(ctx, r); err != nil {
-		log.Printf("[ranking] 保存失败：%v", err)
+		log.Printf("[ranking:%s] 保存失败：%v", market, err)
 	}
-	rankMu.Lock()
-	rankCurrent = r
-	rankMu.Unlock()
-	log.Printf("[ranking] %s 完成：%d 家进榜，%d 家失败，用时 %s", asOf, len(r.Items), r.Failed, time.Since(started).Round(time.Second))
+	st.mu.Lock()
+	st.current = r
+	st.mu.Unlock()
+	log.Printf("[ranking:%s] %s 完成：%d 家进榜，%d 家失败，用时 %s", market, asOf, len(r.Items), r.Failed, time.Since(started).Round(time.Second))
 }
 
 // rankOne 抓一家公司并打分；失败重试两次（东方财富连续请求偶尔断连）。
@@ -276,21 +317,19 @@ func rankOne(ctx context.Context, cand rankCandidate) *RankItem {
 		log.Printf("[ranking] 跳过 %s：%v", cand.secid, err)
 		return nil
 	}
-	l := cand.listing
 	score := ScoreCompany(c, time.Now())
 	item := &RankItem{
-		Secid: c.Secid, Code: c.Code, Name: c.Name, NameEn: CleanListingName(l.Name),
-		Sector: l.Sector, Industry: l.Industry,
+		Secid: c.Secid, Code: c.Code, Name: c.Name, NameEn: cand.nameEn,
+		Sector: cand.sector, Industry: cand.industry, IndustryZh: cand.industryZh,
 		MarketCap: c.MarketCap, Price: c.Price, ChangePercent: c.ChangePercent, Currency: c.Currency,
 		Score: score.Score, Factors: score.Factors,
 	}
-	if c.Industry != nil {
+	if c.Industry != nil && c.Kind == KindUS {
+		// 美股公司页的中文行业比 Nasdaq 行业的对照翻译准；A 股用申万二级行业，和板块归类一致
 		item.IndustryZh = *c.Industry
-	} else if zh, ok := uspIndustryZh[l.Industry]; ok {
-		item.IndustryZh = zh
 	}
 	if item.MarketCap == nil {
-		item.MarketCap = l.MarketCap
+		item.MarketCap = cand.marketCap
 	}
 	return item
 }
@@ -311,12 +350,13 @@ func sortRanking(items []RankItem) {
 
 // LoadRanking 给 /api/ranking：返回最近一份排行榜；正在计算时附上进度。
 func LoadRanking(market string) (*Ranking, error) {
-	if market != rankMarketUS {
-		return nil, &BadRequest{Msg: "目前只有美股排行榜"}
+	st := rankStates[market]
+	if st == nil {
+		return nil, &BadRequest{Msg: "排行榜只有美股（us）和 A 股（cn）"}
 	}
-	rankMu.RLock()
-	cur := rankCurrent
-	rankMu.RUnlock()
+	st.mu.RLock()
+	cur := st.current
+	st.mu.RUnlock()
 	out := &Ranking{Market: market, Items: []RankItem{}}
 	if cur != nil {
 		snapshot := *cur
@@ -328,8 +368,8 @@ func LoadRanking(market string) (*Ranking, error) {
 		out = &snapshot
 	}
 	out.Total = len(out.Items)
-	if rankBusy.Load() {
-		out.Building = &RankProgress{Done: int(rankDone.Load()), Total: int(rankTotal.Load())}
+	if st.busy.Load() {
+		out.Building = &RankProgress{Done: int(st.done.Load()), Total: int(st.total.Load())}
 	}
 	return out, nil
 }

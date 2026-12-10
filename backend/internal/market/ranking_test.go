@@ -20,12 +20,44 @@ func TestLatestSessionAndNextRun(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := latestSession(now).Format("2006-01-02"); got != c.session {
+		if got := usRankSpec.latestSession(now).Format("2006-01-02"); got != c.session {
 			t.Errorf("latestSession(%s) = %s，应为 %s", c.now, got, c.session)
 		}
-		next := nextRun(now)
-		if got := next.Format("2006-01-02"); got != c.next || next.Hour() != rankRunHour {
+		next := usRankSpec.nextRun(now)
+		if got := next.Format("2006-01-02"); got != c.next || next.Hour() != usRankSpec.hour {
 			t.Errorf("nextRun(%s) = %s，应为 %s 17:00", c.now, next.Format("2006-01-02 15:04"), c.next)
+		}
+	}
+}
+
+func TestCNRankSchedule(t *testing.T) {
+	sh := shanghai()
+	cases := []struct{ now, session, next string }{
+		{"2026-12-10 15:59", "2026-12-09", "2026-12-10"}, // 周四 16:00 前：还是周三
+		{"2026-12-10 16:00", "2026-12-10", "2026-12-11"},
+		{"2026-12-13 12:00", "2026-12-11", "2026-12-14"}, // 周日
+	}
+	for _, c := range cases {
+		now, err := time.ParseInLocation("2006-01-02 15:04", c.now, sh)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cnRankSpec.latestSession(now).Format("2006-01-02"); got != c.session {
+			t.Errorf("A 股 latestSession(%s) = %s，应为 %s", c.now, got, c.session)
+		}
+		if got := cnRankSpec.nextRun(now).Format("2006-01-02 15:04"); got != c.next+" 16:00" {
+			t.Errorf("A 股 nextRun(%s) = %s，应为 %s 16:00", c.now, got, c.next)
+		}
+	}
+}
+
+func TestCNSectorMapping(t *testing.T) {
+	for industry, want := range map[string]string{
+		"半导体": "Technology", "银行": "Finance", "电力": "Utilities", "白酒": "Consumer Staples",
+		"乘用车": "Consumer Discretionary", "军工电子": "Industrials", "煤炭开采": "Energy", "工业金属": "Basic Materials",
+	} {
+		if got := cnSectorOf[industry]; got != want {
+			t.Errorf("%s 归到 %q，应为 %q", industry, got, want)
 		}
 	}
 }

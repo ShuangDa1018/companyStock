@@ -188,7 +188,19 @@ export function SearchBox({ size = 'hero', shortcut = false, target = 'company' 
               aria-activedescendant={showList && options[active] ? `${listId}-${active}` : undefined}
               className={compact ? 'text-sm' : 'text-base'}
             />
-            {loading || typing ? <Spinner size="sm" className="mr-2" /> : <SearchField.ClearButton />}
+            {loading || typing ? (
+              <Spinner size="sm" className="mr-2" />
+            ) : shortcut && !query ? (
+              // 快捷键提示：页面任意处按 / 或 ⌘K 聚焦搜索；有输入时换成清除按钮
+              <kbd
+                aria-hidden
+                className="mr-2 hidden h-5 min-w-5 place-items-center rounded border border-foreground/20 px-1 font-sans text-[11px] leading-none text-muted lg:grid"
+              >
+                /
+              </kbd>
+            ) : (
+              <SearchField.ClearButton />
+            )}
           </SearchField.Group>
         </SearchField>
         {!compact ? (
