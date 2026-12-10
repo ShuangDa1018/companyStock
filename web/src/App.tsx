@@ -1,26 +1,42 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { AppShell } from './components/layout/AppShell'
 import { ErrorBoundary } from './components/layout/ErrorBoundary'
 import { PageLoader } from './components/ui/PageLoader'
+import { refreshAuth } from './lib/auth'
 import { useLang } from './lib/i18n'
 import { Home } from './pages/Home'
 
 // 首页同步加载，其余页面按路由拆包
+const CompaniesPage = lazy(() => import('./pages/Companies'))
 const CompanyPage = lazy(() => import('./pages/company/CompanyPage'))
 const OptionsHome = lazy(() => import('./pages/options/OptionsHome'))
 const OptionChainPage = lazy(() => import('./pages/options/Chain'))
 const OptionsLearn = lazy(() => import('./pages/options/Learn'))
 const MethodPage = lazy(() => import('./pages/Method'))
+const RankingPage = lazy(() => import('./pages/Ranking'))
+const LoginPage = lazy(() => import('./pages/Login'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 export default function App() {
   // 切换语言时整棵树按新语言重新挂载：t() 在组件外（评分、格式化）也能拿到新语言
   const lang = useLang()
+  // 启动时问一次服务端“我是谁”
+  useEffect(() => {
+    void refreshAuth()
+  }, [])
   return (
     <Routes key={lang}>
       <Route element={<AppShell />}>
         <Route index element={<Home />} />
+        <Route
+          path="companies"
+          element={
+            <Lazy>
+              <CompaniesPage />
+            </Lazy>
+          }
+        />
         <Route
           path="c/:secid"
           element={
@@ -56,6 +72,22 @@ export default function App() {
         {/* 旧地址 */}
         <Route path="options/learn" element={<LegacyLearn />} />
         <Route path="options/us/:symbol" element={<LegacyChain />} />
+        <Route
+          path="rank"
+          element={
+            <Lazy>
+              <RankingPage />
+            </Lazy>
+          }
+        />
+        <Route
+          path="login"
+          element={
+            <Lazy>
+              <LoginPage />
+            </Lazy>
+          }
+        />
         <Route
           path="method"
           element={

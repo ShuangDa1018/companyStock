@@ -1,25 +1,42 @@
 import { Dropdown, Header as MenuHeader, Kbd, type Selection } from '@heroui/react'
 import type { ReactNode } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { displayName, logout, useAuth } from '../../lib/auth'
 import { applyTheme, type Theme, useTheme } from '../../hooks/useTheme'
 import { type Lang, setLang, t, useLang } from '../../lib/i18n'
 import { MARKETS, type MarketId, setMarket, useMarket } from '../../lib/market'
 import { SearchBox } from '../SearchBox'
 
 /**
- * 一级导航只有两栏：公司（读懂一家公司：研究、排行、评分规则）和策略（期权数据、期权学堂，以后的短线指标）。
- * 策略栏下面再用一行二级导航分页。
+ * 一级导航只有两栏：公司（精选与行业、排行榜、评分规则）和策略（期权链、期权学堂，以后的短线指标）。
+ * 点栏目名进入该栏主页；鼠标悬停或键盘聚焦时展开下拉，列出栏目下的各页。
  */
 const isStrategy = (path: string) => path.startsWith('/options') || path.startsWith('/learn')
+/** 首页 / 不属于任何一栏 */
+const isCompany = (path: string) => path !== '/' && !isStrategy(path)
 
-const NAV = [
-  { to: '/', label: () => t('layout.header.companies'), match: (path: string) => !isStrategy(path) },
-  { to: '/options', label: () => t('layout.header.strategies'), match: isStrategy },
-]
+type NavItem = { to: string; label: () => string; match: (path: string) => boolean }
 
-const STRATEGY_TABS = [
-  { to: '/options', label: () => t('layout.header.optionChain'), match: (path: string) => path.startsWith('/options') },
-  { to: '/learn', label: () => t('layout.header.options101'), match: (path: string) => path.startsWith('/learn') },
+const NAV: (NavItem & { children: NavItem[] })[] = [
+  {
+    to: '/companies',
+    label: () => t('layout.header.companies'),
+    match: isCompany,
+    children: [
+      { to: '/companies', label: () => t('layout.header.overview'), match: (path) => path.startsWith('/companies') },
+      { to: '/rank', label: () => t('layout.header.ranking'), match: (path) => path.startsWith('/rank') },
+      { to: '/method', label: () => t('layout.appShell.scoringRules'), match: (path) => path.startsWith('/method') },
+    ],
+  },
+  {
+    to: '/options',
+    label: () => t('layout.header.strategies'),
+    match: isStrategy,
+    children: [
+      { to: '/options', label: () => t('layout.header.optionChain'), match: (path) => path.startsWith('/options') },
+      { to: '/learn', label: () => t('layout.header.options101'), match: (path) => path.startsWith('/learn') },
+    ],
+  },
 ]
 
 export function Header() {
@@ -34,22 +51,9 @@ export function Header() {
         </Link>
 
         <nav className="flex items-center gap-1" aria-label={t('layout.header.sections')}>
-          {NAV.map((item) => {
-            const on = item.match(pathname)
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                aria-current={on ? 'page' : undefined}
-                className={[
-                  'rounded-md px-2.5 py-1.5 text-sm whitespace-nowrap no-underline transition-colors',
-                  on ? 'bg-default text-foreground' : 'text-muted hover:text-foreground',
-                ].join(' ')}
-              >
-                {item.label()}
-              </Link>
-            )
-          })}
+          {NAV.map((item) => (
+            <NavMenu key={item.to} item={item} pathname={pathname} />
+          ))}
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
@@ -64,34 +68,115 @@ export function Header() {
             </Kbd>
           )}
           <SettingsMenu />
+          <AccountMenu />
         </div>
       </div>
-      {isStrategy(pathname) ? (
-        <nav className="container-page flex gap-1 pb-2" aria-label={t('layout.header.strategies')}>
-          {STRATEGY_TABS.map((tab) => {
-            const on = tab.match(pathname)
-            return (
-              <Link
-                key={tab.to}
-                to={tab.to}
-                aria-current={on ? 'page' : undefined}
-                className={[
-                  'border-b-2 px-2 py-1 text-xs no-underline transition-colors',
-                  on ? 'border-accent text-foreground' : 'border-transparent text-muted hover:text-foreground',
-                ].join(' ')}
-              >
-                {tab.label()}
-              </Link>
-            )
-          })}
-        </nav>
-      ) : null}
       {home ? null : (
         <div className="container-page pb-2 md:hidden">
           <SearchBox size="compact" />
         </div>
       )}
     </header>
+  )
+}
+
+/**
+ * 一级栏目：点名字进入栏目主页；悬停或 Tab 聚焦时展开下拉。
+ * 用 CSS 的 group-hover / focus-within 控制显示，菜单和按钮之间用 pt 留出可悬停的桥，鼠标移下去不会断开。
+ */
+function NavMenu({ item, pathname }: { item: NavItem & { children: NavItem[] }; pathname: string }) {
+  const on = item.match(pathname)
+  return (
+    <div className="group relative">
+      <Link
+        to={item.to}
+        aria-current={on ? 'page' : undefined}
+        aria-haspopup="menu"
+        className={[
+          'flex items-center gap-1 rounded-md px-2.5 py-1.5 text-sm whitespace-nowrap no-underline transition-colors',
+          on ? 'bg-default text-foreground' : 'text-muted hover:text-foreground',
+        ].join(' ')}
+      >
+        {item.label()}
+        <span className="transition-transform group-hover:rotate-180 group-focus-within:rotate-180">
+          <ChevronIcon />
+        </span>
+      </Link>
+      <div className="invisible absolute top-full left-0 z-50 pt-1.5 opacity-0 transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+        <ul role="menu" className="m-0 min-w-36 list-none rounded-lg border border-border bg-[var(--overlay)] p-1 shadow-lg">
+          {item.children.map((child) => {
+            const current = child.match(pathname)
+            return (
+              <li key={child.to} role="none">
+                <Link
+                  role="menuitem"
+                  to={child.to}
+                  aria-current={current ? 'page' : undefined}
+                  onClick={(event) => event.currentTarget.blur()}
+                  className={[
+                    'block rounded-md px-3 py-1.5 text-sm whitespace-nowrap no-underline transition-colors hover:bg-default',
+                    current ? 'text-accent' : 'text-foreground',
+                  ].join(' ')}
+                >
+                  {child.label()}
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+    </div>
+  )
+}
+
+/** 账号入口：未登录显示“登录”，登录后是带名字首字母的头像，下拉里有邮箱和退出 */
+function AccountMenu() {
+  const { loading, user } = useAuth()
+  const { pathname, search } = useLocation()
+  const navigate = useNavigate()
+  if (loading) return <span className="size-8 shrink-0" aria-hidden />
+  if (!user) {
+    if (pathname === '/login') return null
+    return (
+      <Link
+        to={`/login?next=${encodeURIComponent(pathname + search)}`}
+        className="shrink-0 rounded-lg bg-accent px-3 py-1 text-xs font-medium whitespace-nowrap text-accent-foreground no-underline hover:opacity-90"
+      >
+        {t('auth.login')}
+      </Link>
+    )
+  }
+  const name = displayName(user)
+  return (
+    <Dropdown>
+      <Dropdown.Trigger
+        aria-label={t('auth.account')}
+        className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-accent text-sm font-semibold text-accent-foreground uppercase"
+      >
+        {name.slice(0, 1)}
+      </Dropdown.Trigger>
+      <Dropdown.Popover placement="bottom end" className="min-w-52">
+        <Dropdown.Menu
+          aria-label={t('auth.account')}
+          onAction={async (key) => {
+            if (key === 'logout') {
+              await logout()
+              navigate('/')
+            }
+          }}
+        >
+          <Dropdown.Section>
+            <MenuHeader>
+              <span className="block truncate text-sm text-foreground">{name}</span>
+              <span className="block truncate text-xs font-normal text-muted">{user.email}</span>
+            </MenuHeader>
+            <Dropdown.Item id="logout" textValue={t('auth.logout')}>
+              {t('auth.logout')}
+            </Dropdown.Item>
+          </Dropdown.Section>
+        </Dropdown.Menu>
+      </Dropdown.Popover>
+    </Dropdown>
   )
 }
 

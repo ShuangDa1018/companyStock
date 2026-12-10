@@ -42,6 +42,12 @@ type rivalStore interface {
 	close()
 }
 
+// rankingStore 每个市场只存最新一份排行榜。
+type rankingStore interface {
+	getRanking(ctx context.Context, market string) (*Ranking, error)
+	putRanking(ctx context.Context, r *Ranking) error
+}
+
 // ---- Postgres ----
 
 type pgStore struct{ pool *pgxpool.Pool }
@@ -69,9 +75,11 @@ func newPgStore(ctx context.Context, url string) (*pgStore, error) {
 		pool.Close()
 		return nil, err
 	}
-	if _, err := pool.Exec(ctx, rivalTableSQL); err != nil {
-		pool.Close()
-		return nil, err
+	for _, sql := range []string{rivalTableSQL, rankingTableSQL} {
+		if _, err := pool.Exec(ctx, sql); err != nil {
+			pool.Close()
+			return nil, err
+		}
 	}
 	return &pgStore{pool: pool}, nil
 }
@@ -115,14 +123,51 @@ func (s *pgStore) put(ctx context.Context, rec *rivalRecord) error {
 
 func (s *pgStore) close() { s.pool.Close() }
 
+const rankingTableSQL = `
+CREATE TABLE IF NOT EXISTS rankings (
+	market     text PRIMARY KEY,
+	data       jsonb NOT NULL,
+	updated_at timestamptz NOT NULL DEFAULT now()
+)`
+
+func (s *pgStore) getRanking(ctx context.Context, market string) (*Ranking, error) {
+	var data []byte
+	err := s.pool.QueryRow(ctx, `SELECT data FROM rankings WHERE market = $1`, market).Scan(&data)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var r Ranking
+	if err := json.Unmarshal(data, &r); err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+func (s *pgStore) putRanking(ctx context.Context, r *Ranking) error {
+	data, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx, `
+		INSERT INTO rankings (market, data, updated_at) VALUES ($1, $2, now())
+		ON CONFLICT (market) DO UPDATE SET data = $2, updated_at = now()`, r.Market, data)
+	return err
+}
+
 // ---- 内存（没配 DATABASE_URL 时用，重启即丢） ----
 
 type memStore struct {
-	mu   sync.Mutex
-	data map[string]rivalRecord
+	mu       sync.Mutex
+	data     map[string]rivalRecord
+	rankings map[string]*Ranking
 }
 
-func newMemStore() *memStore { return &memStore{data: map[string]rivalRecord{}} }
+func newMemStore() *memStore {
+	return &memStore{data: map[string]rivalRecord{}, rankings: map[string]*Ranking{}}
+}
 
 func (s *memStore) get(_ context.Context, key string) (*rivalRecord, error) {
 	s.mu.Lock()
@@ -142,3 +187,16 @@ func (s *memStore) put(_ context.Context, rec *rivalRecord) error {
 }
 
 func (s *memStore) close() {}
+
+func (s *memStore) getRanking(_ context.Context, market string) (*Ranking, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.rankings[market], nil
+}
+
+func (s *memStore) putRanking(_ context.Context, r *Ranking) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.rankings[r.Market] = r
+	return nil
+}

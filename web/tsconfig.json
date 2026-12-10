@@ -17,5 +17,5 @@
     "noFallthroughCasesInSwitch": true,
     "esModuleInterop": true
   },
-  "include": ["src", "shared", "vite.config.ts"]
+  "include": ["src", "shared", "scripts", "vite.config.ts"]
 }

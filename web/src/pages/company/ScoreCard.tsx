@@ -5,14 +5,13 @@ import type { Company } from '../../../shared/types'
 import { reportNameText } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { FACTOR_ANCHOR } from '../../lib/narrative'
-import { effectiveWeight, VERDICT_BANDS, type ScoreResult } from '../../lib/score'
+import { effectiveWeight, type ScoreResult } from '../../lib/score'
 
 const TONE = { good: 'success', mid: 'warning', bad: 'danger' } as const
 
-/** 侧栏评分卡：总分、结论含义、六项分数（悬停或点击看评分依据）。 */
+/** 侧栏评分卡：总分、结论（点击看各档含义）、六项分数（悬停或点击看评分依据）。 */
 export function ScoreCard({ result, company }: { result: ScoreResult; company: Company }) {
   const [open, setOpen] = useState<string | null>(null)
-  const band = VERDICT_BANDS.find((item) => item.label === result.verdict)
   const active = result.factors.filter((factor) => factor.score != null).length
   const basis = [
     company.reportName ? t('company.scoreCard.report', { reportName: reportNameText(company.reportName) ?? company.reportName }) : '',
@@ -23,29 +22,19 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
 
   return (
     <Card>
-      <Card.Header className="flex flex-row items-start justify-between gap-3">
-        <div>
-          <p className="m-0 text-xs text-muted">{t('company.scoreCard.buyScore')}</p>
-          <p className="num m-0 mt-1 text-5xl font-semibold leading-none tracking-tight">
-            {result.score ?? '—'}
-            {result.score != null ? <span className="ml-1 text-base font-normal text-muted">/100</span> : null}
-          </p>
-        </div>
-        <Chip color={TONE[result.tone]} variant="soft" size="lg">
-          {result.verdict}
-        </Chip>
+      <Card.Header className="flex flex-row items-center justify-between gap-3">
+        <p className="m-0 flex items-baseline gap-2.5">
+          <span className="text-sm font-medium">{t('company.scoreCard.buyScore')}</span>
+          <span className="num text-2xl font-semibold leading-none tracking-tight">{result.score ?? '—'}</span>
+        </p>
+        {/* 点结论跳到方法页的“从分数到结论”，看每档的含义 */}
+        <Link to="/method#verdict" className="no-underline transition-opacity hover:opacity-80">
+          <Chip color={TONE[result.tone]} variant="soft" size="lg" className="cursor-pointer">
+            {result.verdict}
+          </Chip>
+        </Link>
       </Card.Header>
       <Card.Content className="flex flex-col gap-3">
-        {band ? (
-          <p className="m-0 text-sm text-muted">
-            {t('company.scoreCard.score')}
-            <span className="num text-foreground">{band.range}</span>
-            {t('company.scoreCard.means', { label: band.label })}
-            {band.text}
-          </p>
-        ) : (
-          <p className="m-0 text-sm text-muted">{result.lead}</p>
-        )}
         <ul className="m-0 flex list-none flex-col gap-1 p-0">
           {result.factors.map((factor) => {
             const weight = effectiveWeight(result.factors, factor.id)
@@ -111,14 +100,12 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
           })}
         </ul>
         <p className="m-0 text-[11px] leading-relaxed text-muted">
-          {t('company.scoreCard.itemsScoredHoverOr', { active, length: result.factors.length, value: basis ? ` · ${basis}` : '' })}
+          {t('company.scoreCard.itemsScoredHoverOr', { active, length: result.factors.length, value: basis ? ` · ${basis}` : '' })}{' '}
+          <Link to="/method" className="text-link no-underline hover:underline">
+            {t('company.scoreCard.howScoreWorks')}
+          </Link>
         </p>
       </Card.Content>
-      <Card.Footer>
-        <Link to="/method" className="text-sm text-link no-underline hover:underline">
-          {t('company.scoreCard.howScoreWorks')}
-        </Link>
-      </Card.Footer>
     </Card>
   )
 }

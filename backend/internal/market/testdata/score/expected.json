@@ -1,0 +1,662 @@
+[
+ {
+  "secid": "1.600519",
+  "score": 67,
+  "factors": {
+   "valuation": 66,
+   "profit": 92,
+   "growth": 42,
+   "health": 91,
+   "entry": 28,
+   "consensus": 74
+  }
+ },
+ {
+  "secid": "0.300750",
+  "score": 81,
+  "factors": {
+   "valuation": 90,
+   "profit": 70,
+   "growth": 92,
+   "health": 66,
+   "entry": 74,
+   "consensus": 91
+  }
+ },
+ {
+  "secid": "0.002594",
+  "score": 63,
+  "factors": {
+   "valuation": 81,
+   "profit": 51,
+   "growth": 35,
+   "health": 56,
+   "entry": 74,
+   "consensus": 91
+  }
+ },
+ {
+  "secid": "1.600036",
+  "score": 73,
+  "factors": {
+   "valuation": 98,
+   "profit": 80,
+   "growth": 50,
+   "health": null,
+   "entry": 39,
+   "consensus": 87
+  }
+ },
+ {
+  "secid": "1.601318",
+  "score": 68,
+  "factors": {
+   "valuation": 96,
+   "profit": 70,
+   "growth": 17,
+   "health": null,
+   "entry": 71,
+   "consensus": 89
+  }
+ },
+ {
+  "secid": "0.000858",
+  "score": 71,
+  "factors": {
+   "valuation": 61,
+   "profit": 77,
+   "growth": 76,
+   "health": 69,
+   "entry": 77,
+   "consensus": 70
+  }
+ },
+ {
+  "secid": "116.00700",
+  "score": 74,
+  "factors": {
+   "valuation": 84,
+   "profit": 82,
+   "growth": 60,
+   "health": 68,
+   "entry": 74,
+   "consensus": null
+  }
+ },
+ {
+  "secid": "116.09988",
+  "score": 73,
+  "factors": {
+   "valuation": 84,
+   "profit": 69,
+   "growth": 72,
+   "health": 64,
+   "entry": 74,
+   "consensus": null
+  }
+ },
+ {
+  "secid": "116.03690",
+  "score": 52,
+  "factors": {
+   "valuation": 24,
+   "profit": 40,
+   "growth": 83,
+   "health": 56,
+   "entry": 72,
+   "consensus": null
+  }
+ },
+ {
+  "secid": "116.00005",
+  "score": 79,
+  "factors": {
+   "valuation": 86,
+   "profit": 82,
+   "growth": 76,
+   "health": null,
+   "entry": 63,
+   "consensus": null
+  }
+ },
+ {
+  "secid": "105.AAPL",
+  "score": 55,
+  "factors": {
+   "valuation": 37,
+   "profit": 77,
+   "growth": 76,
+   "health": 49,
+   "entry": 32,
+   "consensus": 47
+  }
+ },
+ {
+  "secid": "105.GOOGL",
+  "score": 83,
+  "factors": {
+   "valuation": 80,
+   "profit": 83,
+   "growth": 89,
+   "health": 84,
+   "entry": 72,
+   "consensus": 87
+  }
+ },
+ {
+  "secid": "105.GOOG",
+  "score": 83,
+  "factors": {
+   "valuation": 81,
+   "profit": 83,
+   "growth": 89,
+   "health": 84,
+   "entry": 72,
+   "consensus": 89
+  }
+ },
+ {
+  "secid": "105.MSFT",
+  "score": 75,
+  "factors": {
+   "valuation": 74,
+   "profit": 76,
+   "growth": 84,
+   "health": 69,
+   "entry": 61,
+   "consensus": 87
+  }
+ },
+ {
+  "secid": "105.NVDA",
+  "score": 86,
+  "factors": {
+   "valuation": 88,
+   "profit": 86,
+   "growth": 94,
+   "health": 87,
+   "entry": 74,
+   "consensus": 84
+  }
+ },
+ {
+  "secid": "105.AMZN",
+  "score": 71,
+  "factors": {
+   "valuation": 74,
+   "profit": 66,
+   "growth": 85,
+   "health": 60,
+   "entry": 51,
+   "consensus": 85
+  }
+ },
+ {
+  "secid": "105.SPCX",
+  "score": 63,
+  "factors": {
+   "valuation": 40,
+   "profit": 34,
+   "growth": 94,
+   "health": 86,
+   "entry": 75,
+   "consensus": null
+  }
+ },
+ {
+  "secid": "106.TSM",
+  "score": 83,
+  "factors": {
+   "valuation": 79,
+   "profit": 83,
+   "growth": 94,
+   "health": 84,
+   "entry": 65,
+   "consensus": 91
+  }
+ },
+ {
+  "secid": "105.META",
+  "score": 76,
+  "factors": {
+   "valuation": 69,
+   "profit": 75,
+   "growth": 91,
+   "health": 76,
+   "entry": 62,
+   "consensus": 84
+  }
+ },
+ {
+  "secid": "105.ANT",
+  "score": 39,
+  "factors": {
+   "valuation": 12,
+   "profit": 42,
+   "growth": 53,
+   "health": 54,
+   "entry": 40,
+   "consensus": null
+  }
+ },
+ {
+  "secid": "105.AVGO",
+  "score": 80,
+  "factors": {
+   "valuation": 67,
+   "profit": 82,
+   "growth": 94,
+   "health": 79,
+   "entry": 70,
+   "consensus": 91
+  }
+ },
+ {
+  "secid": "105.TSLA",
+  "score": 44,
+  "factors": {
+   "valuation": 12,
+   "profit": 31,
+   "growth": 43,
+   "health": 74,
+   "entry": 68,
+   "consensus": 62
+  }
+ },
+ {
+  "secid": "106.LLY",
+  "score": 66,
+  "factors": {
+   "valuation": 48,
+   "profit": 82,
+   "growth": 94,
+   "health": 55,
+   "entry": 35,
+   "consensus": 75
+  }
+ },
+ {
+  "secid": "105.WMT",
+  "score": 43,
+  "factors": {
+   "valuation": 33,
+   "profit": 45,
+   "growth": 41,
+   "health": 47,
+   "entry": 26,
+   "consensus": 76
+  }
+ },
+ {
+  "secid": "105.SKHY",
+  "score": 88,
+  "factors": {
+   "valuation": 92,
+   "profit": 87,
+   "growth": 94,
+   "health": 88,
+   "entry": 72,
+   "consensus": null
+  }
+ },
+ {
+  "secid": "105.MU",
+  "score": 82,
+  "factors": {
+   "valuation": 91,
+   "profit": 87,
+   "growth": 94,
+   "health": 87,
+   "entry": 26,
+   "consensus": 90
+  }
+ },
+ {
+  "secid": "106.JPM",
+  "score": 74,
+  "factors": {
+   "valuation": 84,
+   "profit": 68,
+   "growth": 77,
+   "health": null,
+   "entry": 69,
+   "consensus": 69
+  }
+ },
+ {
+  "secid": "106.V",
+  "score": 61,
+  "factors": {
+   "valuation": 49,
+   "profit": 87,
+   "growth": 75,
+   "health": 54,
+   "entry": 27,
+   "consensus": 66
+  }
+ },
+ {
+  "secid": "105.AMD",
+  "score": 71,
+  "factors": {
+   "valuation": 53,
+   "profit": 56,
+   "growth": 94,
+   "health": 85,
+   "entry": 60,
+   "consensus": 88
+  }
+ },
+ {
+  "secid": "106.XOM",
+  "score": 68,
+  "factors": {
+   "valuation": 80,
+   "profit": 53,
+   "growth": 90,
+   "health": 68,
+   "entry": 52,
+   "consensus": 58
+  }
+ },
+ {
+  "secid": "106.JNJ",
+  "score": 54,
+  "factors": {
+   "valuation": 61,
+   "profit": 58,
+   "growth": 35,
+   "health": 57,
+   "entry": 47,
+   "consensus": 65
+  }
+ },
+ {
+  "secid": "106.MA",
+  "score": 61,
+  "factors": {
+   "valuation": 51,
+   "profit": 88,
+   "growth": 76,
+   "health": 41,
+   "entry": 28,
+   "consensus": 72
+  }
+ },
+ {
+  "secid": "106.ABBV",
+  "score": 54,
+  "factors": {
+   "valuation": 56,
+   "profit": 52,
+   "growth": 80,
+   "health": 31,
+   "entry": 34,
+   "consensus": 68
+  }
+ },
+ {
+  "secid": "105.ASML",
+  "score": 76,
+  "factors": {
+   "valuation": 69,
+   "profit": 79,
+   "growth": 91,
+   "health": 62,
+   "entry": 66,
+   "consensus": 91
+  }
+ },
+ {
+  "secid": "105.COST",
+  "score": 49,
+  "factors": {
+   "valuation": 30,
+   "profit": 46,
+   "growth": 68,
+   "health": 57,
+   "entry": 38,
+   "consensus": 60
+  }
+ },
+ {
+  "secid": "105.CSCO",
+  "score": 63,
+  "factors": {
+   "valuation": 55,
+   "profit": 71,
+   "growth": 90,
+   "health": 55,
+   "entry": 39,
+   "consensus": 59
+  }
+ },
+ {
+  "secid": "105.PLTR",
+  "score": 67,
+  "factors": {
+   "valuation": 29,
+   "profit": 86,
+   "growth": 94,
+   "health": 89,
+   "entry": 26,
+   "consensus": 74
+  }
+ },
+ {
+  "secid": "106.CVX",
+  "score": 71,
+  "factors": {
+   "valuation": 82,
+   "profit": 55,
+   "growth": 92,
+   "health": 71,
+   "entry": 47,
+   "consensus": 70
+  }
+ },
+ {
+  "secid": "106.KO",
+  "score": 61,
+  "factors": {
+   "valuation": 56,
+   "profit": 76,
+   "growth": 67,
+   "health": 60,
+   "entry": 37,
+   "consensus": 64
+  }
+ },
+ {
+  "secid": "106.PG",
+  "score": 53,
+  "factors": {
+   "valuation": 61,
+   "profit": 67,
+   "growth": 44,
+   "health": 47,
+   "entry": 29,
+   "consensus": 59
+  }
+ },
+ {
+  "secid": "105.PANW",
+  "score": 51,
+  "factors": {
+   "valuation": 12,
+   "profit": 50,
+   "growth": 94,
+   "health": 53,
+   "entry": 43,
+   "consensus": 62
+  }
+ },
+ {
+  "secid": "106.GE",
+  "score": 55,
+  "factors": {
+   "valuation": 39,
+   "profit": 60,
+   "growth": 68,
+   "health": 41,
+   "entry": 53,
+   "consensus": 76
+  }
+ },
+ {
+  "secid": "106.HD",
+  "score": 57,
+  "factors": {
+   "valuation": 64,
+   "profit": 61,
+   "growth": 48,
+   "health": 45,
+   "entry": 55,
+   "consensus": 72
+  }
+ },
+ {
+  "secid": "106.MRK",
+  "score": 45,
+  "factors": {
+   "valuation": 40,
+   "profit": 37,
+   "growth": 32,
+   "health": 58,
+   "entry": 45,
+   "consensus": 66
+  }
+ },
+ {
+  "secid": "106.UNH",
+  "score": 62,
+  "factors": {
+   "valuation": 77,
+   "profit": 41,
+   "growth": 66,
+   "health": 43,
+   "entry": 62,
+   "consensus": 85
+  }
+ },
+ {
+  "secid": "106.BAC",
+  "score": 72,
+  "factors": {
+   "valuation": 88,
+   "profit": 59,
+   "growth": 60,
+   "health": null,
+   "entry": 74,
+   "consensus": 81
+  }
+ },
+ {
+  "secid": "105.INTC",
+  "score": 48,
+  "factors": {
+   "valuation": 34,
+   "profit": 24,
+   "growth": 45,
+   "health": 77,
+   "entry": 69,
+   "consensus": 60
+  }
+ },
+ {
+  "secid": "106.ORCL",
+  "score": 75,
+  "factors": {
+   "valuation": 86,
+   "profit": 65,
+   "growth": 91,
+   "health": 49,
+   "entry": 74,
+   "consensus": 87
+  }
+ },
+ {
+  "secid": "106.NVS",
+  "score": 52,
+  "factors": {
+   "valuation": 65,
+   "profit": 64,
+   "growth": 28,
+   "health": 49,
+   "entry": 52,
+   "consensus": 48
+  }
+ },
+ {
+  "secid": "106.AZN",
+  "score": 61,
+  "factors": {
+   "valuation": 67,
+   "profit": 67,
+   "growth": 63,
+   "health": 57,
+   "entry": 27,
+   "consensus": 75
+  }
+ },
+ {
+  "secid": "synthetic.losing",
+  "score": 45,
+  "factors": {
+   "valuation": 24,
+   "profit": 54,
+   "growth": 63,
+   "health": 57,
+   "entry": 27,
+   "consensus": null
+  }
+ },
+ {
+  "secid": "synthetic.distress",
+  "score": 55,
+  "factors": {
+   "valuation": 67,
+   "profit": 67,
+   "growth": 63,
+   "health": 22,
+   "entry": 27,
+   "consensus": 75
+  }
+ },
+ {
+  "secid": "synthetic.belowMA",
+  "score": 69,
+  "factors": {
+   "valuation": 73,
+   "profit": 67,
+   "growth": 63,
+   "health": 57,
+   "entry": 74,
+   "consensus": 88
+  }
+ },
+ {
+  "secid": "synthetic.sparse",
+  "score": 50,
+  "factors": {
+   "valuation": 58,
+   "profit": null,
+   "growth": null,
+   "health": 57,
+   "entry": 27,
+   "consensus": null
+  }
+ },
+ {
+  "secid": "synthetic.cheapBook",
+  "score": 66,
+  "factors": {
+   "valuation": 91,
+   "profit": 67,
+   "growth": 63,
+   "health": 57,
+   "entry": 27,
+   "consensus": 75
+  }
+ }
+]

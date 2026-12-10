@@ -38,7 +38,9 @@ export default function Method() {
         ))}
       </ol>
 
-      <h2 className="mt-10 mb-3 text-xl font-semibold">{t('method.fromScoreVerdict')}</h2>
+      <h2 id="verdict" className="mt-10 mb-3 scroll-mt-[calc(var(--header-h)+12px)] text-xl font-semibold">
+        {t('method.fromScoreVerdict')}
+      </h2>
       <Table className="w-full">
         <Table.ScrollContainer>
           <Table.Content aria-label={t('method.verdictBands')} className="w-full">

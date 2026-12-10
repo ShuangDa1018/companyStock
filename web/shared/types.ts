@@ -294,3 +294,35 @@ export type Insight = {
   /** 同行数据带哪些字段 */
   fields: { growth: boolean; margin: boolean; roe: boolean; revenue: boolean }
 }
+
+/** /api/ranking：美股长线排行榜（backend/internal/market/ranking.go） */
+export type RankItem = {
+  secid: string
+  code: string
+  /** 中文简称 */
+  name: string
+  /** 英文名（Nasdaq） */
+  nameEn: string
+  /** Nasdaq 大类板块，英文原文，如 Technology、Finance；可能为空 */
+  sector: string
+  industry: string
+  industryZh: string
+  marketCap: number | null
+  price: number | null
+  changePercent: number | null
+  currency: string
+  score: number | null
+  factors: Record<'valuation' | 'profit' | 'growth' | 'health' | 'entry' | 'consensus', number | null>
+}
+
+export type Ranking = {
+  market: 'us'
+  /** 对应的美股交易日（纽约时间），还没算过时为空 */
+  asOf: string
+  updatedAt: string
+  pool: number
+  failed: number
+  items: RankItem[]
+  /** 正在计算时的进度 */
+  building?: { done: number; total: number }
+}

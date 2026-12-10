@@ -21,6 +21,7 @@ type Listing struct {
 	Symbol    string
 	Name      string
 	Industry  string
+	Sector    string // Nasdaq 大类板块（Technology、Finance…），可能为空
 	MarketCap *float64
 	Market    string // 105 | 106 | 107
 }
@@ -137,7 +138,7 @@ func uspLoadExchange(ctx context.Context, exchange, market string) ([]Listing, e
 		if symbol == "" || name == "" || industry == "" || strings.ContainsAny(symbol, ".^/") || uspNotCommon.MatchString(name) {
 			continue
 		}
-		out = append(out, Listing{Symbol: symbol, Name: name, Industry: industry, MarketCap: uspNum(row["marketCap"]), Market: market})
+		out = append(out, Listing{Symbol: symbol, Name: name, Industry: industry, Sector: str("sector"), MarketCap: uspNum(row["marketCap"]), Market: market})
 	}
 	return out, nil
 }

@@ -4,12 +4,24 @@ import { Header } from './Header'
 import { t } from '../../lib/i18n'
 
 export function AppShell() {
-  const { pathname } = useLocation()
+  const { pathname, hash } = useLocation()
 
-  // 换页回到顶部（同页锚点跳转不受影响）
+  // 换页回到顶部；带 #锚点 时滚到对应元素（页面懒加载，等元素出现再滚，最多等 2 秒）
   useEffect(() => {
-    window.scrollTo({ top: 0 })
-  }, [pathname])
+    if (!hash) {
+      window.scrollTo({ top: 0 })
+      return
+    }
+    let frame = 0
+    const deadline = Date.now() + 2000
+    const seek = () => {
+      const target = document.getElementById(decodeURIComponent(hash.slice(1)))
+      if (target) target.scrollIntoView({ block: 'start' })
+      else if (Date.now() < deadline) frame = requestAnimationFrame(seek)
+    }
+    seek()
+    return () => cancelAnimationFrame(frame)
+  }, [pathname, hash])
 
   return (
     <div className="flex min-h-screen flex-col">

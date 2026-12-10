@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "score-fixtures": "esbuild scripts/score-fixtures.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/score-fixtures.mjs && node node_modules/.cache/score-fixtures.mjs"
   },
   "dependencies": {
     "@heroui/react": "3.2.8",
@@ -22,6 +23,7 @@
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.1",
+    "esbuild": "^0.28.2",
     "tailwindcss": "4.3.5",
     "typescript": "^5.9.3",
     "vite": "^7.2.6"

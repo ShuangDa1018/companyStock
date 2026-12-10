@@ -13,6 +13,7 @@ import { buildStory } from '../../lib/narrative'
 import { remember } from '../../lib/recent'
 import { scoreCompany } from '../../lib/score'
 import { KeyStats } from './KeyStats'
+import { CompanyNews } from './News'
 import { ScoreCard } from './ScoreCard'
 import { SectionNav } from './SectionNav'
 import { Paragraph } from './Paragraph'
@@ -30,9 +31,32 @@ export default function CompanyPage() {
     if (company) remember({ secid: company.secid, name: company.name, code: company.code, exchange: company.exchange })
   }, [company])
 
-  if (loading) return <CompanySkeleton />
-  if (error || !company) return <CompanyError message={error} />
-  return <Dossier company={company} />
+  return (
+    <>
+      <BackLink />
+      {loading ? <CompanySkeleton /> : error || !company ? <CompanyError message={error} /> : <Dossier company={company} />}
+    </>
+  )
+}
+
+/** 返回上一页；直接打开详情页（没有站内历史）时回到公司总览 */
+function BackLink() {
+  const navigate = useNavigate()
+  const onBack = () => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+    if (idx > 0) navigate(-1)
+    else navigate('/companies')
+  }
+  return (
+    <button
+      type="button"
+      onClick={onBack}
+      className="mb-4 inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-sm text-muted transition-colors hover:text-foreground"
+    >
+      <span aria-hidden>←</span>
+      {t('company.companyPage.back')}
+    </button>
+  )
 }
 
 function Dossier({ company }: { company: Company }) {
@@ -89,6 +113,7 @@ function Dossier({ company }: { company: Company }) {
         {/* 吸顶但不另开滚动条：比一屏高时跟着页面滚，见 useScrollingSticky */}
         <aside ref={aside} className="order-first space-y-4 lg:sticky lg:order-none">
           <ScoreCard result={score} company={company} />
+          <CompanyNews company={company} />
           <KeyStats company={company} />
         </aside>
       </div>
@@ -136,7 +161,7 @@ function CompanyError({ message }: { message: string }) {
       </Card.Header>
       <Card.Footer className="gap-2">
         <Button onPress={() => window.location.reload()}>{t('company.companyPage.retry')}</Button>
-        <Button variant="secondary" onPress={() => navigate('/')}>
+        <Button variant="secondary" onPress={() => navigate('/companies')}>
           {t('company.companyPage.tryAnother')}
         </Button>
       </Card.Footer>

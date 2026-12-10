@@ -16,6 +16,7 @@ import (
 	"time"
 	_ "time/tzdata" // 镜像里没有时区库，内嵌一份（Asia/Shanghai、America/New_York）
 
+	"companystock/backend/internal/auth"
 	"companystock/backend/internal/market"
 )
 
@@ -96,6 +97,14 @@ var routes = map[string]route{
 			return nil, &market.BadRequest{Msg: "英文资料只支持美股"}
 		}
 		return market.LoadUsEnglish(ctx, strings.ReplaceAll(id.Code, "_", "."))
+	}},
+	// 每天只算一次，但计算中要能看到进度，缓存不宜太长
+	"/api/ranking": {60, func(_ context.Context, q map[string]string) (any, error) {
+		m := q["market"]
+		if m == "" {
+			m = "us"
+		}
+		return market.LoadRanking(m)
 	}},
 	"/api/options": {0, func(ctx context.Context, q map[string]string) (any, error) {
 		// 前端会定时刷新，不让浏览器缓存
@@ -186,7 +195,34 @@ func env(key, fallback string) string {
 	return fallback
 }
 
+// loadDotEnv 读取工作目录下的 .env（KEY=VALUE，# 开头为注释），不覆盖已经设了的环境变量。
+func loadDotEnv(path string) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	n := 0
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		key, value = strings.TrimSpace(key), strings.Trim(strings.TrimSpace(value), `"'`)
+		if _, set := os.LookupEnv(key); set || key == "" {
+			continue
+		}
+		_ = os.Setenv(key, value)
+		n++
+	}
+	log.Printf("从 %s 读入 %d 个环境变量", path, n)
+}
+
 func main() {
+	loadDotEnv(".env")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -194,9 +230,14 @@ func main() {
 		log.Fatal(err)
 	}
 	defer market.Close()
+	if err := auth.Setup(ctx); err != nil {
+		log.Fatal(err)
+	}
+	defer auth.Close()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", api)
+	auth.Register(mux)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	if dir := os.Getenv("STATIC_DIR"); dir != "" {
 		mux.Handle("/", spa(dir))

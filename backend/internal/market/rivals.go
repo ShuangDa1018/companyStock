@@ -9,7 +9,9 @@ import (
 )
 
 var (
-	store   rivalStore = newMemStore()
+	mem                  = newMemStore()
+	store   rivalStore   = mem
+	ranks   rankingStore = mem
 	genMu   sync.Mutex
 	genBusy = map[string]bool{}
 	// 同时只跑一个生成任务：每个都要查 SEC、调模型、再逐个搜索校验，并发高了容易被数据源限流
@@ -25,7 +27,7 @@ func Setup(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		store = pg
+		store, ranks = pg, pg
 		log.Printf("[rivals] 使用 Postgres 存储")
 	} else {
 		log.Printf("[rivals] 未设置 DATABASE_URL，AI 竞品只存在内存里")
@@ -35,6 +37,7 @@ func Setup(ctx context.Context) error {
 	} else {
 		log.Printf("[rivals] AI 竞品已开启，模型 %s", rivalModel())
 	}
+	startRanking()
 	return nil
 }
 

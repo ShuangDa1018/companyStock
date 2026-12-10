@@ -38,6 +38,19 @@ func (o Opt[T]) MarshalJSON() ([]byte, error) {
 	return json.Marshal(*o.V)
 }
 
+func (o *Opt[T]) UnmarshalJSON(data []byte) error {
+	if string(data) == "null" {
+		o.V = nil
+		return nil
+	}
+	var v T
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	o.V = &v
+	return nil
+}
+
 // BadRequest 参数不合法时返回，HTTP 层转成 400 而不是 502。
 type BadRequest struct{ Msg string }
 

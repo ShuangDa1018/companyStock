@@ -19,7 +19,6 @@ import { companyName, segmentName, useUsEnglish } from '../../lib/english'
 import { isEn, t } from '../../lib/i18n'
 import { forwardPe, priceSpan } from '../../lib/score'
 import { ChartPanel } from './ChartPanel'
-import { CompanyNews } from './News'
 import { Paragraph } from './Paragraph'
 import { PeerCompare, PeerPeBars, PeerSection } from './Peers'
 import { ProductFacts } from './Products'
@@ -75,7 +74,6 @@ export const SECTION_SLOTS: Record<string, Slot> = {
               { label: t('company.sections.200DayMa'), value: formatPrice(span?.ma200 ?? null, c.currency) },
             ]}
           />
-          <CompanyNews company={c} />
         </>
       ),
     }

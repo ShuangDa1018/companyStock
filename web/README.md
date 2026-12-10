@@ -33,6 +33,8 @@ ANTHROPIC_API_KEY=sk-ant-... docker compose up -d --build
 | `ANTHROPIC_API_KEY` | 不设则不生成 AI 竞品，只用人工整理表和行业分类 |
 | `RIVALS_MODEL` | 生成竞品用的模型，默认 `claude-opus-5-5` |
 | `SEC_USER_AGENT` | 访问 SEC 用的 User-Agent，SEC 要求带联系方式，如 `wenpiao you@example.com` |
+| `RANKING` | 设为 `off` 不跑排行榜任务（本地开发不想每次重启都抓 300 家时用） |
+| `RANKING_POOL` | 排行榜股票池大小，默认 `300`（美股市值前 N 家） |
 
 ## 技术栈
 
@@ -56,8 +58,10 @@ backend/                Go 后端（JSON 与 shared/types.ts 一一对应）
     uspeers.go         美股同行：按 Nasdaq 细分行业取
     options.go blackscholes.go   美股期权链 + IV/希腊字母推算
     rivals*.go         直接竞争对手：人工整理表 → AI 整理（存库）→ 退回行业分类
+    score.go           买入评分的数值部分（移植自 src/lib/score.ts，score_test.go 对照两边结果）
+    ranking.go         美股长线排行榜：每个交易日收盘后（纽约 17:00）给市值前 300 家打分，存库
     sec.go             SEC 年报（10-K / 20-F）里讲竞争的段落，作为 AI 的依据
-    store.go           竞品存储（Postgres / 内存）
+    store.go           竞品、排行榜存储（Postgres / 内存）
 shared/types.ts        前后端共用类型
 
 src/
@@ -99,3 +103,16 @@ src/
 - 数字统一加 `num` 类（等宽、等高数字）。
 - 涨跌色沿用 A 股习惯：红涨绿跌（`--up` / `--down`，在 `index.css` 改）。
 - 公司页新增段落：在 `lib/narrative.ts` 加 section，再在 `pages/company/sections.tsx` 的 `SECTION_SLOTS` 挂图表。
+
+## 评分规则改动
+
+买入评分前后端各有一份：公司页用前端 `src/lib/score.ts`（含说明文字），排行榜用后端 `backend/internal/market/score.go`（只算分）。
+改了任一边的分档、权重或规则，两边都要改，然后：
+
+```bash
+cd web && npm run score-fixtures                       # 用前端规则重算对照分数
+cd ../backend && go test ./internal/market            # TestScoreParity 检查两边一致
+```
+
+对照数据（`backend/internal/market/testdata/score/companies.json`）想换成最新行情时：
+`cd backend && SCORE_FIXTURES=1 go test ./internal/market -run TestGenerateScoreFixtures`，再执行上面两步。

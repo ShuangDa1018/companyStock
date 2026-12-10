@@ -1,11 +1,12 @@
-import { Skeleton } from '@heroui/react'
+import { Card, Skeleton } from '@heroui/react'
+import type { ReactNode } from 'react'
 import { useState } from 'react'
 import type { Company, NewsItem } from '../../../shared/types'
 import { useApi } from '../../hooks/useApi'
 import { api } from '../../lib/api'
 import { isEn, t } from '../../lib/i18n'
 
-const PREVIEW = 6
+const PREVIEW = 8
 
 const PLACE =
   /^(中国|贵州|上海|北京|深圳|广州|江苏|浙江|山东|广东|四川|重庆|天津|福建|安徽|湖南|湖北|河南|河北|山西|陕西|云南|江西|辽宁|吉林|黑龙江|内蒙古|新疆|西藏|海南|甘肃|宁夏|青海|广西)/
@@ -42,8 +43,8 @@ function NewsList({ items }: { items: NewsItem[] }) {
   return (
     <ul className="m-0 list-none p-0">
       {items.map((item) => (
-        <li key={item.id} className="flex items-baseline gap-3 border-b border-separator py-1.5 text-sm">
-          <span className={`num shrink-0 text-xs text-muted ${isEn() ? 'w-20' : 'w-12'}`} title={item.time}>
+        <li key={item.id} className="flex items-baseline gap-2 border-b border-separator py-1.5 text-sm last:border-b-0">
+          <span className="num shrink-0 text-xs text-muted" title={item.time}>
             {when(item.time)}
           </span>
           <a
@@ -51,11 +52,10 @@ function NewsList({ items }: { items: NewsItem[] }) {
             target="_blank"
             rel="noreferrer"
             className="min-w-0 truncate text-foreground hover:text-accent hover:underline"
-            title={item.title}
+            title={item.source ? `${item.title}（${item.source}）` : item.title}
           >
             {item.title}
           </a>
-          {item.source ? <span className="ml-auto shrink-0 text-xs text-muted">{item.source}</span> : null}
         </li>
       ))}
     </ul>
@@ -63,7 +63,7 @@ function NewsList({ items }: { items: NewsItem[] }) {
 }
 
 /**
- * 价格段：最新新闻。标题里点名这家公司的排在前面；
+ * 右侧栏的新闻卡片（评分卡下面）。标题里点名这家公司的排在前面；
  * 数据源会把盘面综述、资金流向这类“顺带提到”的稿子也挂在个股下，收进“其他报道”。
  * 英文模式的美股改用 Nasdaq 英文新闻，按原顺序列出，不做点名拆分。
  */
@@ -75,14 +75,22 @@ export function CompanyNews({ company }: { company: Company }) {
 
   if (loading && !data) {
     return (
-      <div className="mt-5 space-y-2">
-        <Skeleton className="h-4 w-24 rounded-md" />
-        <Skeleton className="h-4 w-full rounded-md" />
-        <Skeleton className="h-4 w-5/6 rounded-md" />
-      </div>
+      <NewsCard>
+        <div className="space-y-2">
+          <Skeleton className="h-4 w-full rounded-md" />
+          <Skeleton className="h-4 w-5/6 rounded-md" />
+          <Skeleton className="h-4 w-full rounded-md" />
+        </div>
+      </NewsCard>
     )
   }
-  if (error || !data?.items.length) return null
+  if (error || !data?.items.length) {
+    return (
+      <NewsCard>
+        <p className="m-0 text-sm text-muted">{error ? t('company.news.failed') : t('company.news.empty')}</p>
+      </NewsCard>
+    )
+  }
 
   const aliases = english ? [] : aliasesOf(company)
   const named = english ? data.items : data.items.filter((item) => aliases.some((name) => item.title.includes(name)))
@@ -93,8 +101,7 @@ export function CompanyNews({ company }: { company: Company }) {
   const hidden = main.length - shown.length
 
   return (
-    <div className="mt-5">
-      <h3 className="m-0 mb-1 text-sm font-semibold">{t('company.news.latestNews')}</h3>
+    <NewsCard>
       <NewsList items={shown} />
       <div className="mt-2 flex flex-wrap gap-4 text-xs">
         {hidden > 0 || (open && main.length > PREVIEW) ? (
@@ -128,6 +135,17 @@ export function CompanyNews({ company }: { company: Company }) {
           ? 'Source: Nasdaq. Click a headline to read the original.'
           : t('company.news.sourceEastmoneyStockNews')}
       </p>
-    </div>
+    </NewsCard>
+  )
+}
+
+function NewsCard({ children }: { children: ReactNode }) {
+  return (
+    <Card>
+      <Card.Header>
+        <Card.Title className="text-sm">{t('company.news.title')}</Card.Title>
+      </Card.Header>
+      <Card.Content>{children}</Card.Content>
+    </Card>
   )
 }
