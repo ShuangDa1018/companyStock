@@ -229,9 +229,10 @@ function PlanCard({
       ) : (
         <p className="m-0 mt-1 text-xs text-transparent select-none">.</p>
       )}
-      <Button className="mt-3" fullWidth variant={best ? 'primary' : 'secondary'} isDisabled={disabled} isPending={pending} onPress={onBuy}>
-        {renew ? t('billing.renew') : t('billing.buy')}
-      </Button>
+      {/* 会员同款金色按钮 */}
+      <button type="button" className="btn-glow btn-member mt-3 w-full cursor-pointer border-0 px-5 py-2.5 text-sm" disabled={disabled} aria-busy={pending} onClick={onBuy}>
+        {pending ? '…' : renew ? t('billing.renew') : t('billing.buy')}
+      </button>
     </div>
   )
 }

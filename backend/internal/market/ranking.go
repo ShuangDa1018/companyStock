@@ -90,8 +90,9 @@ type Ranking struct {
 	Failed    int           `json:"failed"`    // 抓不到数据、没进榜的家数
 	Items     []RankItem    `json:"items"`
 	Building  *RankProgress `json:"building,omitempty"`
-	Total     int           `json:"total"`            // 整份榜单的家数
-	Locked    bool          `json:"locked,omitempty"` // 未登录的预览：Items 只有末尾几家
+	Total     int           `json:"total"`               // 整份榜单的家数
+	Locked    bool          `json:"locked,omitempty"`    // 未登录的预览：Items 只有末尾几家
+	LockedTop int           `json:"lockedTop,omitempty"` // 登录但不是会员：前几名不给，Items 从第 LockedTop+1 名开始
 	// 存库格式的版本；低于 rankingVersion 的旧榜启动时重算（例如旧榜没有 Metrics）
 	Version int `json:"version,omitempty"`
 }
@@ -419,6 +420,14 @@ func LoadHeatmap(market string) (*Heatmap, error) {
 }
 
 // PreviewRanking 未登录时的预览：只给整份榜单的最后 n 家（名次保留，如共 300 家时给 291–300），其余要登录才能看。
+// HideTopRanking 登录但不是会员：去掉前 n 名（会员专享），其余照常给。
+func HideTopRanking(r *Ranking, n int) *Ranking {
+	out := *r
+	out.LockedTop = min(n, len(r.Items))
+	out.Items = append([]RankItem(nil), r.Items[out.LockedTop:]...)
+	return &out
+}
+
 func PreviewRanking(r *Ranking, n int) *Ranking {
 	out := *r
 	out.Locked = true

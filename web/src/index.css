@@ -136,7 +136,7 @@
   }
 }
 
-/* 站名「稳票」：蓝→青渐变字，一道高光每隔几秒扫过；悬停时立即再扫一次。 */
+/* 站名（投研社 / Invest Hub）：蓝→青渐变字，一道高光每隔几秒扫过；悬停时立即再扫一次。 */
 @keyframes brand-sheen {
   0%, 70% { background-position: 200% 0, 0 0; }
   100% { background-position: -100% 0, 0 0; }
@@ -186,18 +186,18 @@
   justify-content: center;
   gap: 0.5rem;
   border-radius: 0.75rem;
-  color: #fff;
+  color: var(--glow-fg, #fff);
   font-weight: 600;
   letter-spacing: 0.01em;
   text-decoration: none;
   background-image:
     linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.45) 50%, transparent 62%),
-    linear-gradient(90deg, var(--accent), #00bcd4);
+    linear-gradient(90deg, var(--glow-a, var(--accent)), var(--glow-b, #00bcd4));
   background-size: 220% 100%, 100% 100%;
   background-repeat: no-repeat;
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.25),
-    0 6px 20px -6px color-mix(in srgb, var(--accent) 70%, transparent);
+    0 6px 20px -6px color-mix(in srgb, var(--glow-a, var(--accent)) 70%, transparent);
   animation: btn-glow-sheen 4.5s ease-in-out infinite;
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 
@@ -208,19 +208,19 @@
     inset: -3px;
     z-index: -1;
     border-radius: inherit;
-    background: linear-gradient(90deg, var(--accent), #00bcd4);
+    background: linear-gradient(90deg, var(--glow-a, var(--accent)), var(--glow-b, #00bcd4));
     filter: blur(14px);
     animation: btn-glow-breathe 3s ease-in-out infinite;
     transition: opacity 0.2s ease;
   }
 
   &:hover {
-    color: #fff;
+    color: var(--glow-fg, #fff);
     transform: translateY(-1px);
     animation-duration: 1s;
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.3),
-      0 10px 28px -6px color-mix(in srgb, var(--accent) 85%, transparent);
+      0 10px 28px -6px color-mix(in srgb, var(--glow-a, var(--accent)) 85%, transparent);
   }
   &:hover::after {
     animation: none;
@@ -230,7 +230,7 @@
     transform: translateY(0) scale(0.98);
   }
   &:focus-visible {
-    outline: 2px solid #00bcd4;
+    outline: 2px solid var(--glow-b, #00bcd4);
     outline-offset: 3px;
   }
 
@@ -271,4 +271,16 @@
   .avatar-member {
     animation: none;
   }
+}
+
+/* 开通会员按钮：和 btn-glow 一起用（className="btn-glow btn-member"），
+   换成会员头像同款的金色、深棕字、金色光晕。写在 layer 之外，覆盖 btn-glow 的默认蓝色 */
+.btn-member {
+  --glow-a: #f5b942;
+  --glow-b: #ffd36e;
+  --glow-fg: #3a2600;
+}
+.btn-member:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }

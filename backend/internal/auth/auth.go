@@ -8,7 +8,7 @@
 //	DATABASE_URL          有则存 Postgres，没有存内存（重启即丢）
 //	GOOGLE_CLIENT_ID      两个都配了才开启 Google 登录
 //	GOOGLE_CLIENT_SECRET
-//	PUBLIC_URL            站点对外地址，如 https://wenpiao.com；用来拼 Google 回调地址，不配就按请求的 Host 推断
+//	PUBLIC_URL            站点对外地址，如 https://example.com；用来拼 Google 回调地址，不配就按请求的 Host 推断
 package auth
 
 import (

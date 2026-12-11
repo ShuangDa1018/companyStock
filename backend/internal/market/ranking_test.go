@@ -126,3 +126,20 @@ func TestListingFilterSkipsNonCommon(t *testing.T) {
 		}
 	}
 }
+
+func TestHideTopRanking(t *testing.T) {
+	r := &Ranking{Items: make([]RankItem, 30), Total: 30}
+	for i := range r.Items {
+		r.Items[i].Rank = i + 1
+	}
+	out := HideTopRanking(r, 10)
+	if out.LockedTop != 10 || len(out.Items) != 20 || out.Items[0].Rank != 11 || out.Total != 30 {
+		t.Fatalf("lockedTop=%d items=%d first=%d", out.LockedTop, len(out.Items), out.Items[0].Rank)
+	}
+	if len(r.Items) != 30 {
+		t.Fatal("不能改原榜单")
+	}
+	if empty := HideTopRanking(&Ranking{}, 10); empty.LockedTop != 0 || len(empty.Items) != 0 {
+		t.Fatal("空榜单")
+	}
+}

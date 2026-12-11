@@ -13,7 +13,7 @@ export default function Login({ forbidden = false }: { forbidden?: boolean }) {
   return (
     <div className="grid min-h-screen place-items-center p-4">
       <div className="panel w-full max-w-sm p-6">
-        <div className="text-lg font-bold">稳票 · 后台管理</div>
+        <div className="text-lg font-bold">投研社 · 后台管理</div>
         {forbidden ? (
           <>
             <p className="mt-4 text-sm">

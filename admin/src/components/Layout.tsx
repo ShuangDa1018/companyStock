@@ -16,7 +16,7 @@ export function Layout() {
     <div className="flex min-h-screen">
       <aside className="flex w-52 shrink-0 flex-col border-r border-line bg-panel">
         <div className="px-5 py-4">
-          <div className="text-base font-bold">稳票</div>
+          <div className="text-base font-bold">投研社</div>
           <div className="text-xs text-muted">后台管理</div>
         </div>
         <nav className="flex flex-col gap-0.5 px-2">

@@ -7,7 +7,7 @@ import { reportNameText } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { unlockLink } from '../../lib/membership'
 import { FACTOR_ANCHOR } from '../../lib/narrative'
-import { effectiveWeight, FACTORS, type ScoreResult } from '../../lib/score'
+import { effectiveWeight, type ScoreResult } from '../../lib/score'
 
 const TONE = { good: 'success', mid: 'warning', bad: 'danger' } as const
 
@@ -112,41 +112,55 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
   )
 }
 
-/** 非会员看到的评分卡：只列六项名称，分数用模糊的占位条代替，引导登录 / 开通会员。 */
+/** 示意用的假分数，只在模糊层下面出现，不是任何公司的真实数据 */
+const GHOST = [72, 58, 81, 64, 47, 69]
+
+/** 非会员看到的评分卡：标题照常显示，下面整块重度模糊；模糊层里只有假占位，不渲染真实分数、结论和单项。 */
 export function LockedScoreCard() {
   const { user } = useAuth()
   const unlock = unlockLink(user, window.location.pathname)
   return (
     <Card>
       <Card.Header className="flex flex-row items-center justify-between gap-3">
-        <p className="m-0 flex items-baseline gap-2.5">
-          <span className="text-sm font-medium">{t('company.scoreCard.buyScore')}</span>
-          <span className="num select-none text-2xl font-semibold leading-none tracking-tight blur-sm" aria-hidden>
-            88
-          </span>
-        </p>
-        <Chip color="warning" variant="soft" size="lg">
+        <span className="text-sm font-medium">{t('company.scoreCard.buyScore')}</span>
+        <Chip color="warning" variant="soft" size="sm">
           {t('company.scoreCard.lockedTitle')}
         </Chip>
       </Card.Header>
       <Card.Content className="flex flex-col gap-3">
-        <ul className="m-0 flex list-none flex-col gap-2.5 p-0" aria-hidden>
-          {FACTORS.map((factor, i) => (
-            <li key={factor.id}>
-              <div className="mb-1 flex items-center justify-between text-sm">
-                <span>{factor.name}</span>
-                <span className="num select-none text-muted blur-[3px]">{[72, 58, 81, 64, 47, 69][i % 6]}</span>
+        <div className="relative">
+          <div aria-hidden className="pointer-events-none flex select-none flex-col gap-3 blur-[6px]">
+            <div className="flex items-center justify-between">
+              <span className="num text-3xl font-semibold">68</span>
+              <span className="h-7 w-16 rounded-full bg-success/30" />
+            </div>
+            {GHOST.map((v, i) => (
+              <div key={i}>
+                <div className="mb-1 flex justify-between text-sm">
+                  <span className="h-3 w-14 rounded bg-foreground/25" />
+                  <span className="num text-muted">{v}</span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-surface-secondary">
+                  <div className={`h-full rounded-full ${v >= 66 ? 'bg-success' : v < 50 ? 'bg-danger' : 'bg-accent'}`} style={{ width: `${v}%` }} />
+                </div>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-surface-secondary">
-                <div className="h-full rounded-full bg-foreground/15 blur-[1px]" style={{ width: `${[72, 58, 81, 64, 47, 69][i % 6]}%` }} />
-              </div>
-            </li>
-          ))}
-        </ul>
-        <p className="m-0 text-sm text-muted">{t('company.scoreCard.lockedHint')}</p>
-        <Link to={unlock.to} className="btn-glow px-5 py-2 text-center text-sm">
-          {unlock.label}
-        </Link>
+            ))}
+          </div>
+          <div className="absolute inset-0 grid place-items-center p-2">
+            <div className="rounded-xl border border-border bg-[var(--overlay)] px-4 py-4 text-center shadow-lg">
+              <span className="mx-auto grid size-9 place-items-center rounded-full bg-warning/15 text-warning" aria-hidden>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <rect x="4" y="11" width="16" height="10" rx="2" />
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                </svg>
+              </span>
+              <p className="m-0 mt-2 text-xs leading-relaxed text-muted">{t('company.scoreCard.lockedHint')}</p>
+              <Link to={unlock.to} className={`${unlock.className} mt-3 px-5 py-2 text-sm`}>
+                {unlock.label}
+              </Link>
+            </div>
+          </div>
+        </div>
         <p className="m-0 text-[11px] leading-relaxed text-muted">
           {t('company.scoreCard.lockedInvite')}{' '}
           <Link to="/method" className="text-link no-underline hover:underline">

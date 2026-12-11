@@ -1,4 +1,4 @@
-# 稳票 · 公司研究
+# 投研社 Invest Hub · 公司研究
 
 搜索一家公司，阅读它的生意、估值、财务与风险，得到当前股价和一份可追溯的买入评分。
 
@@ -32,7 +32,7 @@ ANTHROPIC_API_KEY=sk-ant-... docker compose up -d --build
 | `DATABASE_URL` | Postgres 连接串；不设则 AI 竞品只存内存，重启即丢 |
 | `ANTHROPIC_API_KEY` | 不设则不生成 AI 竞品，只用人工整理表和行业分类 |
 | `RIVALS_MODEL` | 生成竞品用的模型，默认 `claude-opus-5-5` |
-| `SEC_USER_AGENT` | 访问 SEC 用的 User-Agent，SEC 要求带联系方式，如 `wenpiao you@example.com` |
+| `SEC_USER_AGENT` | 访问 SEC 用的 User-Agent，SEC 要求带联系方式，如 `investhub you@example.com` |
 | `RANKING` | 设为 `off` 不跑排行榜任务（本地开发不想每次重启都抓 300 家时用） |
 | `RANKING_POOL` | 排行榜股票池大小，默认 `300`（美股市值前 N 家） |
 

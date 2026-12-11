@@ -48,7 +48,7 @@ export function Header() {
     <header className="sticky top-0 z-40 border-b border-separator bg-background/85 backdrop-blur-md">
       <div className="container-page flex h-14 items-center gap-4 sm:gap-6">
         <Link to="/" className="brand-logo shrink-0 text-[18px] font-bold tracking-wide no-underline">
-          稳票
+          {t('brand.name')}
         </Link>
 
         <nav className="flex items-center gap-1" aria-label={t('layout.header.sections')}>

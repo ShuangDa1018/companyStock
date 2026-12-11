@@ -40,8 +40,11 @@ var userAware = map[string]bool{
 	"/api/industries": true,
 }
 
-// 不是会员时排行榜只给最后几名
-const rankingPreview = 10
+// 排行榜分三档：没登录只给最后 rankingPreview 名；登录但不是会员，前 rankingMemberTop 名锁住、其余都给；会员看全榜
+const (
+	rankingPreview   = 10
+	rankingMemberTop = 10
+)
 
 // canSeeScores 买入评分（排行榜全榜、行业里的个股分数）只给有效会员和管理员看
 func canSeeScores(ctx context.Context) bool {
@@ -113,7 +116,7 @@ var routes = map[string]route{
 		}
 		return market.LoadUsEnglish(ctx, strings.ReplaceAll(id.Code, "_", "."))
 	}},
-	// 会员看全榜，其他人只看最后几名。内容随会员状态变化，不让浏览器缓存
+	// 会员看全榜；登录用户看第 11 名起；没登录只看最后几名。内容随登录 / 会员状态变化，不让浏览器缓存
 	"/api/ranking": {0, func(ctx context.Context, q map[string]string) (any, error) {
 		m := q["market"]
 		if m == "" {
@@ -122,6 +125,9 @@ var routes = map[string]route{
 		r, err := market.LoadRanking(m)
 		if err != nil || canSeeScores(ctx) {
 			return r, err
+		}
+		if auth.UserFrom(ctx) != nil {
+			return market.HideTopRanking(r, rankingMemberTop), nil
 		}
 		return market.PreviewRanking(r, rankingPreview), nil
 	}},

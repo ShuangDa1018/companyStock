@@ -354,7 +354,7 @@ function CompanyTable({ companies, locked, market }: { companies: IndustryCompan
       {locked ? (
         <p className="m-0 mb-3 rounded-lg bg-accent/10 px-3 py-2 text-sm">
           {t('industry.lockedHint')}{' '}
-          <Link to={unlock.to} className="text-link no-underline hover:underline">
+          <Link to={unlock.to} className={`no-underline hover:underline ${unlock.to === '/account' ? 'font-medium text-warning' : 'text-link'}`}>
             {unlock.label}
           </Link>
         </p>
@@ -391,8 +391,8 @@ function CompanyTable({ companies, locked, market }: { companies: IndustryCompan
                   </td>
                   <td className="px-1.5 py-2 text-right whitespace-nowrap">
                     {locked ? (
-                      <span className="text-muted" title={t('industry.lockedHint')}>
-                        🔒
+                      <span className="num inline-block font-semibold text-muted blur-[5px] select-none" title={t('industry.lockedHint')} aria-label={t('industry.lockedHint')}>
+                        88
                       </span>
                     ) : (
                       <span className={`num font-semibold ${scoreTone(c.score)}`}>{c.score ?? '—'}</span>

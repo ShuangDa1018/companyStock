@@ -341,6 +341,8 @@ export type Ranking = {
   total: number
   /** 未登录的预览：items 只有排名最后的几家 */
   locked?: boolean
+  /** 登录但不是会员：前几名锁住，items 从第 lockedTop+1 名开始 */
+  lockedTop?: number
 }
 
 /** 行业分析用的个股原始指标（backend/internal/market/industry.go RankMetrics），比例为小数 */

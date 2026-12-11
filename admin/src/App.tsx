@@ -10,7 +10,7 @@ import Quality from './pages/Quality'
 import Users from './pages/Users'
 
 /**
- * 稳票后台管理。权限以后端为准：/api/admin/* 只对 ADMIN_EMAILS 里的账号开放（否则 401 / 403），
+ * 投研社后台管理。权限以后端为准：/api/admin/* 只对 ADMIN_EMAILS 里的账号开放（否则 401 / 403），
  * 这里的拦截只是为了不给没权限的人看空页面。
  */
 export default function App() {

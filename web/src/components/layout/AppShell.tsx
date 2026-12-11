@@ -41,7 +41,7 @@ export function AppShell() {
             <Link to="/learn" className="text-muted no-underline hover:text-foreground">
               {t('layout.appShell.options101')}
             </Link>
-            <span>稳票</span>
+            <span>{t('brand.name')}</span>
           </p>
         </div>
       </footer>

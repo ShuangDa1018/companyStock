@@ -48,6 +48,8 @@ export default function RankingPage() {
   const path = auth.loading ? null : `${api.ranking(market)}${auth.user ? `&u=${auth.user.id}&m=${canSeeScores(auth.user) ? 1 : 0}` : ''}`
   const { data, error, loading } = useApi<Ranking>(path, { refreshMs: 15_000 })
   const locked = Boolean(data?.locked)
+  // 登录但不是会员：前几名锁住，其余照常（可排序、筛选）
+  const lockedTop = data?.lockedTop ?? 0
   const [sector, setSector] = useState<string | null>(null)
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'score', desc: true })
 
@@ -170,9 +172,17 @@ export default function RankingPage() {
               <tbody>
                 {locked && items.length ? (
                   <LockedRows
-                    hidden={(data?.total ?? 0) - items.length}
-                    from={items[0].rank}
-                    to={items[items.length - 1].rank}
+                    title={t('ranking.unlockTitle', { hidden: (data?.total ?? 0) - items.length })}
+                    hint={t('ranking.unlockHint')}
+                    divider={t('ranking.previewDivider', { from: items[0].rank, to: items[items.length - 1].rank })}
+                    minRem={24}
+                  />
+                ) : lockedTop ? (
+                  <LockedRows
+                    title={t('ranking.unlockTop', { count: lockedTop })}
+                    hint={t('ranking.unlockTopHint')}
+                    divider={t('ranking.loggedInDivider', { from: lockedTop + 1, to: data?.total ?? 0 })}
+                    minRem={16}
                   />
                 ) : null}
                 {rows.map((item, index) => {
@@ -184,7 +194,7 @@ export default function RankingPage() {
                       onClick={() => navigate(href)}
                       className="cursor-pointer border-b border-separator transition-colors last:border-b-0 hover:bg-surface-secondary"
                     >
-                      <td className="num px-2.5 py-2 text-right text-xs text-muted">{locked ? item.rank : index + 1}</td>
+                      <td className="num px-2.5 py-2 text-right text-xs text-muted">{locked || lockedTop ? item.rank : index + 1}</td>
                       <td className="max-w-56 px-2.5 py-2">
                         <Link
                           to={href}
@@ -259,15 +269,16 @@ const GHOST_ROWS = [
  * 未登录的预览：排在表格最上面，用模糊的占位行代表被锁住的前几名，上面浮一张解锁卡片；
  * 下面一条分隔，接着是后端给的最后几名真实数据。
  */
-function LockedRows({ hidden, from, to }: { hidden: number; from: number; to: number }) {
+function LockedRows({ title, hint, divider, minRem }: { title: string; hint: string; divider: string; minRem: number }) {
   const unlock = unlockLink(useAuth().user, '/rank')
   return (
     <>
       <tr className="border-b border-separator">
         <td colSpan={COLUMN_COUNT} className="p-0">
-          <div className="relative min-h-[24rem] overflow-hidden">
+          {/* 高度由解锁卡片撑开（至少 minRem），占位行铺在后面、多出的部分裁掉，卡片不会被截断 */}
+          <div className="relative grid overflow-hidden" style={{ minHeight: `${minRem}rem` }}>
             {/* 占位行：纯装饰 */}
-            <div aria-hidden className="pointer-events-none blur-[3px] select-none">
+            <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 blur-[4px] select-none">
               {GHOST_ROWS.map(([name, industry, bar], i) => (
                 <div key={i} className="flex h-12 items-center gap-4 border-b border-separator px-2.5 last:border-b-0">
                   <span className="num w-7 text-right text-xs text-muted">{i + 1}</span>
@@ -293,17 +304,18 @@ function LockedRows({ hidden, from, to }: { hidden: number; from: number; to: nu
             </div>
 
             {/* 渐隐遮罩 + 解锁卡片 */}
-            <div className="absolute inset-0 grid place-items-center bg-gradient-to-b from-background/30 via-background/70 to-background/95 p-4">
-              <div className="w-full max-w-md rounded-2xl border border-border bg-[var(--overlay)] p-6 text-center shadow-xl">
-                <span className="mx-auto grid size-11 place-items-center rounded-full bg-accent/15 text-accent" aria-hidden>
+            {/* 窄屏时表格比屏幕宽，卡片靠左、宽度不超过屏幕，免得被裁掉 */}
+            <div className="relative grid place-items-center bg-gradient-to-b from-background/30 via-background/70 to-background/95 px-4 py-8 max-sm:justify-items-start">
+              <div className="w-[min(28rem,calc(100vw-4rem))] rounded-2xl border border-border bg-[var(--overlay)] p-6 text-center shadow-xl">
+                <span className={`mx-auto grid size-11 place-items-center rounded-full ${unlock.to === '/account' ? 'bg-warning/15 text-warning' : 'bg-accent/15 text-accent'}`} aria-hidden>
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <rect x="4" y="11" width="16" height="10" rx="2" />
                     <path d="M8 11V7a4 4 0 0 1 8 0v4" />
                   </svg>
                 </span>
-                <p className="m-0 mt-3 text-lg font-semibold">{t('ranking.unlockTitle', { hidden })}</p>
-                <p className="m-0 mt-1.5 text-sm text-muted">{t('ranking.unlockHint')}</p>
-                <Link to={unlock.to} className="btn-glow mt-6 min-w-44 px-7 py-2.5 text-sm">
+                <p className="m-0 mt-3 text-lg font-semibold">{title}</p>
+                <p className="m-0 mt-1.5 text-sm text-muted">{hint}</p>
+                <Link to={unlock.to} className={`${unlock.className} mt-6 min-w-44 px-7 py-2.5 text-sm`}>
                   {unlock.label}
                   <span className="btn-glow-arrow" aria-hidden>
                     →
@@ -316,7 +328,7 @@ function LockedRows({ hidden, from, to }: { hidden: number; from: number; to: nu
       </tr>
       <tr className="border-b border-separator bg-surface-secondary/60">
         <td colSpan={COLUMN_COUNT} className="px-2.5 py-1.5 text-center text-xs text-muted">
-          {t('ranking.previewDivider', { from, to })}
+          {divider}
         </td>
       </tr>
     </>
