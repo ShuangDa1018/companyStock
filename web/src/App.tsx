@@ -15,6 +15,8 @@ const OptionChainPage = lazy(() => import('./pages/options/Chain'))
 const OptionsLearn = lazy(() => import('./pages/options/Learn'))
 const MethodPage = lazy(() => import('./pages/Method'))
 const RankingPage = lazy(() => import('./pages/Ranking'))
+const IndustryHome = lazy(() => import('./pages/industry/IndustryHome'))
+const IndustryDetail = lazy(() => import('./pages/industry/IndustryDetail'))
 const LoginPage = lazy(() => import('./pages/Login'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
@@ -77,6 +79,22 @@ export default function App() {
           element={
             <Lazy>
               <RankingPage />
+            </Lazy>
+          }
+        />
+        <Route
+          path="industry"
+          element={
+            <Lazy>
+              <IndustryHome />
+            </Lazy>
+          }
+        />
+        <Route
+          path="industry/:sector"
+          element={
+            <Lazy>
+              <IndustryDetail />
             </Lazy>
           }
         />

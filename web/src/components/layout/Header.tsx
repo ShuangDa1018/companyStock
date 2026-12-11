@@ -8,7 +8,7 @@ import { MARKETS, type MarketId, setMarket, useMarket } from '../../lib/market'
 import { SearchBox } from '../SearchBox'
 
 /**
- * 一级导航只有两栏：公司（精选与行业、排行榜、评分规则）和策略（期权链、期权学堂，以后的短线指标）。
+ * 一级导航只有两栏：公司（精选与行业、排行榜、行业分析、评分规则）和策略（期权链、期权学堂，以后的短线指标）。
  * 点栏目名进入该栏主页；鼠标悬停或键盘聚焦时展开下拉，列出栏目下的各页。
  */
 const isStrategy = (path: string) => path.startsWith('/options') || path.startsWith('/learn')
@@ -25,6 +25,7 @@ const NAV: (NavItem & { children: NavItem[] })[] = [
     children: [
       { to: '/companies', label: () => t('layout.header.overview'), match: (path) => path.startsWith('/companies') },
       { to: '/rank', label: () => t('layout.header.ranking'), match: (path) => path.startsWith('/rank') },
+      { to: '/industry', label: () => t('layout.header.industry'), match: (path) => path.startsWith('/industry') },
       { to: '/method', label: () => t('layout.appShell.scoringRules'), match: (path) => path.startsWith('/method') },
     ],
   },

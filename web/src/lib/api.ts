@@ -65,6 +65,7 @@ const TTL: [prefix: string, ms: number][] = [
   ['/api/options', 60_000],
   ['/api/ranking', 60_000],
   ['/api/heatmap', 60_000],
+  ['/api/industries', 60_000],
 ]
 
 function ttlOf(path: string): number {
@@ -132,6 +133,7 @@ export const api = {
     `/api/chart?secid=${encodeURIComponent(secid)}&range=${encodeURIComponent(range)}`,
   ranking: (market: 'us' | 'cn') => `/api/ranking?market=${market}`,
   heatmap: (market: 'us' | 'cn') => `/api/heatmap?market=${market}`,
+  industries: (market: 'us' | 'cn') => `/api/industries?market=${market}`,
   options: (symbol: string, month?: string | null) =>
     `/api/options?symbol=${encodeURIComponent(symbol)}${month ? `&month=${encodeURIComponent(month)}` : ''}`,
 }

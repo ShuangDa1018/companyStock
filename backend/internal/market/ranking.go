@@ -70,6 +70,8 @@ type RankItem struct {
 	Score         *int            `json:"score"`
 	Factors       map[string]*int `json:"factors"`
 	Rank          int             `json:"rank"` // 在整份榜单里的名次，从 1 开始；返回时按顺序填
+	// 行业分析用的原始指标：存库，但 /api/ranking 不返回（见 LoadRanking）
+	Metrics *RankMetrics `json:"metrics,omitempty"`
 }
 
 // RankProgress 正在计算时的进度。
@@ -89,7 +91,12 @@ type Ranking struct {
 	Building  *RankProgress `json:"building,omitempty"`
 	Total     int           `json:"total"`            // 整份榜单的家数
 	Locked    bool          `json:"locked,omitempty"` // 未登录的预览：Items 只有末尾几家
+	// 存库格式的版本；低于 rankingVersion 的旧榜启动时重算（例如旧榜没有 Metrics）
+	Version int `json:"version,omitempty"`
 }
+
+// rankingVersion 2：每家公司带上行业分析用的 Metrics
+const rankingVersion = 2
 
 var (
 	nyOnce sync.Once
@@ -158,7 +165,7 @@ func (st *rankState) run(ctx context.Context) {
 	for {
 		due := st.spec.latestSession(time.Now()).Format("2006-01-02")
 		st.mu.RLock()
-		stale := st.current == nil || st.current.AsOf < due
+		stale := st.current == nil || st.current.AsOf < due || st.current.Version < rankingVersion
 		st.mu.RUnlock()
 		if stale {
 			st.build(ctx, due)
@@ -264,7 +271,7 @@ func (st *rankState) build(ctx context.Context, asOf string) {
 		return
 	}
 
-	r := &Ranking{Market: market, AsOf: asOf, UpdatedAt: time.Now().UTC().Format(time.RFC3339), Pool: len(pool), Items: []RankItem{}}
+	r := &Ranking{Market: market, AsOf: asOf, UpdatedAt: time.Now().UTC().Format(time.RFC3339), Pool: len(pool), Items: []RankItem{}, Version: rankingVersion}
 	for _, item := range items {
 		if item == nil {
 			r.Failed++
@@ -323,6 +330,7 @@ func rankOne(ctx context.Context, cand rankCandidate) *RankItem {
 		Sector: cand.sector, Industry: cand.industry, IndustryZh: cand.industryZh,
 		MarketCap: c.MarketCap, Price: c.Price, ChangePercent: c.ChangePercent, Currency: c.Currency,
 		Score: score.Score, Factors: score.Factors,
+		Metrics: rankMetricsOf(c, time.Now()),
 	}
 	if c.Industry != nil && c.Kind == KindUS {
 		// 美股公司页的中文行业比 Nasdaq 行业的对照翻译准；A 股用申万二级行业，和板块归类一致
@@ -364,6 +372,7 @@ func LoadRanking(market string) (*Ranking, error) {
 		snapshot.Items = append([]RankItem(nil), cur.Items...)
 		for i := range snapshot.Items {
 			snapshot.Items[i].Rank = i + 1
+			snapshot.Items[i].Metrics = nil
 		}
 		out = &snapshot
 	}

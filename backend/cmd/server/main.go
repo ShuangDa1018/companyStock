@@ -36,7 +36,8 @@ func requireSecid(q map[string]string) (*market.Identity, error) {
 
 // 内容随登录状态变化的接口：处理前读出当前用户放进 context（auth.UserFrom 取）
 var userAware = map[string]bool{
-	"/api/ranking": true,
+	"/api/ranking":    true,
+	"/api/industries": true,
 }
 
 // 未登录时排行榜只给最后几名
@@ -125,6 +126,14 @@ var routes = map[string]route{
 			m = "us"
 		}
 		return market.LoadHeatmap(m)
+	}},
+	// 行业分析：行业分数公开；个股分数和名次登录后才给（和排行榜一致）。内容随登录状态变化，不让浏览器缓存
+	"/api/industries": {0, func(ctx context.Context, q map[string]string) (any, error) {
+		m := q["market"]
+		if m == "" {
+			m = "us"
+		}
+		return market.LoadIndustries(m, auth.UserFrom(ctx) != nil)
 	}},
 	"/api/options": {0, func(ctx context.Context, q map[string]string) (any, error) {
 		// 前端会定时刷新，不让浏览器缓存

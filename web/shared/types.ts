@@ -342,3 +342,83 @@ export type Ranking = {
   /** 未登录的预览：items 只有排名最后的几家 */
   locked?: boolean
 }
+
+/** 行业分析用的个股原始指标（backend/internal/market/industry.go RankMetrics），比例为小数 */
+export type RankMetrics = {
+  pe: number | null
+  forwardPE: number | null
+  pb: number | null
+  dividendYield: number | null
+  revenueGrowth: number | null
+  profitGrowth: number | null
+  forwardGrowth: number | null
+  grossMargin: number | null
+  netMargin: number | null
+  roe: number | null
+  debtAsset: number | null
+  currentRatio: number | null
+  cashConversion: number | null
+  ret1m: number | null
+  ret3m: number | null
+  ret6m: number | null
+  ret1y: number | null
+  rangePos: number | null
+  aboveMA200: boolean | null
+  analysts: number | null
+  positive: number | null
+  upside: number | null
+  financial?: boolean
+}
+
+export type IndustryDimId = 'growth' | 'profit' | 'valuation' | 'momentum' | 'health' | 'consensus'
+
+export type IndustryStatKey =
+  | 'pe' | 'peAggregate' | 'forwardPE' | 'pb' | 'dividendYield'
+  | 'revenueGrowth' | 'profitGrowth' | 'forwardGrowth'
+  | 'grossMargin' | 'netMargin' | 'roe'
+  | 'debtAsset' | 'currentRatio' | 'cashConversion'
+  | 'ret1m' | 'ret3m' | 'ret6m' | 'ret1y' | 'rangePos' | 'aboveMA200'
+  | 'upside' | 'positive' | 'analysts'
+  | 'revenueUp' | 'profitUp' | 'lossShare' | 'goodShare' | 'weakShare' | 'medianScore' | 'avgScore'
+  | 'top3Share' | 'hhi'
+
+/** 一个板块 / 细分行业 / 全市场的汇总 */
+export type IndustryGroup = {
+  key: string
+  /** 细分行业中文名；板块由前端按 key 翻译 */
+  name: string
+  nameEn: string
+  count: number
+  marketCap: number
+  capShare: number
+  changePercent: number | null
+  score: number | null
+  dims: Record<IndustryDimId, number | null>
+  /** 样本少于 3 家：分数仅供参考，不参与排名 */
+  thin: boolean
+  /** 同级里的名次，thin 时为 0 */
+  rank: number
+  stats: Partial<Record<IndustryStatKey, number | null>>
+  leaders: string[]
+}
+
+export type IndustrySector = IndustryGroup & { subs: IndustryGroup[] }
+
+export type IndustryCompany = Omit<RankItem, 'factors'> & {
+  factors: Partial<RankItem['factors']>
+  metrics?: RankMetrics
+}
+
+/** /api/industries：一个市场的行业分析 */
+export type IndustryReport = {
+  market: 'us' | 'cn'
+  asOf: string
+  updatedAt: string
+  pool: number
+  overall: IndustryGroup
+  sectors: IndustrySector[]
+  companies: IndustryCompany[]
+  /** 未登录：companies 不含个股分数和名次 */
+  locked?: boolean
+  building?: { done: number; total: number }
+}
