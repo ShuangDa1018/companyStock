@@ -147,7 +147,7 @@ function AccountMenu() {
     <Dropdown>
       <Dropdown.Trigger
         aria-label={t('auth.account')}
-        className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-accent text-sm font-semibold text-accent-foreground uppercase"
+        className={`grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-accent text-sm font-semibold text-accent-foreground uppercase ${user.member ? 'avatar-member' : ''}`}
       >
         {name.slice(0, 1)}
       </Dropdown.Trigger>
@@ -155,6 +155,7 @@ function AccountMenu() {
         <Dropdown.Menu
           aria-label={t('auth.account')}
           onAction={async (key) => {
+            if (key === 'account') navigate('/account')
             if (key === 'logout') {
               await logout()
               navigate('/')
@@ -166,6 +167,9 @@ function AccountMenu() {
               <span className="block truncate text-sm text-foreground">{name}</span>
               <span className="block truncate text-xs font-normal text-muted">{user.email}</span>
             </MenuHeader>
+            <Dropdown.Item id="account" textValue={t('account.title')}>
+              {t('account.title')}
+            </Dropdown.Item>
             <Dropdown.Item id="logout" textValue={t('auth.logout')}>
               {t('auth.logout')}
             </Dropdown.Item>

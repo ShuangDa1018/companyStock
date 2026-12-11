@@ -18,7 +18,9 @@ import {
   STAT_ROWS,
   subName,
 } from '../../lib/industry'
+import { useAuth } from '../../lib/auth'
 import { useMarket } from '../../lib/market'
+import { unlockLink } from '../../lib/membership'
 import { sectorName } from '../../lib/sectors'
 import { Building, companyName, LoadingRows, ScoreBar, ScoreNum, useIndustries, VerdictChip } from './parts'
 
@@ -309,6 +311,7 @@ function companyValue(c: IndustryCompany, key: CompanySort): number | null {
 }
 
 function CompanyTable({ companies, locked, market }: { companies: IndustryCompany[]; locked: boolean; market: string }) {
+  const unlock = unlockLink(useAuth().user, window.location.pathname)
   const navigate = useNavigate()
   const [sort, setSort] = useState<{ key: CompanySort; desc: boolean }>({ key: locked ? 'marketCap' : 'score', desc: true })
   useEffect(() => {
@@ -351,8 +354,8 @@ function CompanyTable({ companies, locked, market }: { companies: IndustryCompan
       {locked ? (
         <p className="m-0 mb-3 rounded-lg bg-accent/10 px-3 py-2 text-sm">
           {t('industry.lockedHint')}{' '}
-          <Link to={`/login?next=${encodeURIComponent(window.location.pathname)}`} className="text-link no-underline hover:underline">
-            {t('ranking.loginToUnlock')}
+          <Link to={unlock.to} className="text-link no-underline hover:underline">
+            {unlock.label}
           </Link>
         </p>
       ) : null}

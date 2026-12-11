@@ -252,3 +252,23 @@
     }
   }
 }
+
+/* 会员头像：金色底 + 一圈柔和的金色散光，缓慢呼吸（不加描边）。
+   写在 layer 之外，覆盖 Tailwind 的 bg-accent / text-accent-foreground */
+.avatar-member {
+  --member-gold: #f5b942;
+  background-color: var(--member-gold);
+  color: #3a2600;
+  box-shadow: 0 0 12px 2px color-mix(in srgb, var(--member-gold) 50%, transparent);
+  animation: member-glow 3s ease-in-out infinite;
+}
+@keyframes member-glow {
+  50% {
+    box-shadow: 0 0 18px 4px color-mix(in srgb, var(--member-gold) 65%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .avatar-member {
+    animation: none;
+  }
+}

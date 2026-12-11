@@ -39,6 +39,7 @@ type rankState struct {
 	mu      sync.RWMutex
 	current *Ranking // 最近一份算好的
 	busy    atomic.Bool
+	queued  atomic.Bool // 后台手动重算已排队
 	done    atomic.Int64
 	total   atomic.Int64
 }

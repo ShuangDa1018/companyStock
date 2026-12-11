@@ -40,8 +40,14 @@ var userAware = map[string]bool{
 	"/api/industries": true,
 }
 
-// 未登录时排行榜只给最后几名
+// 不是会员时排行榜只给最后几名
 const rankingPreview = 10
+
+// canSeeScores 买入评分（排行榜全榜、行业里的个股分数）只给有效会员和管理员看
+func canSeeScores(ctx context.Context) bool {
+	u := auth.UserFrom(ctx)
+	return auth.IsMember(u, time.Now()) || auth.IsAdmin(u)
+}
 
 var routes = map[string]route{
 	"/api/search": {60, func(ctx context.Context, q map[string]string) (any, error) {
@@ -107,14 +113,14 @@ var routes = map[string]route{
 		}
 		return market.LoadUsEnglish(ctx, strings.ReplaceAll(id.Code, "_", "."))
 	}},
-	// 登录后看全榜，未登录只看最后几名。内容随登录状态变化，不让浏览器缓存
+	// 会员看全榜，其他人只看最后几名。内容随会员状态变化，不让浏览器缓存
 	"/api/ranking": {0, func(ctx context.Context, q map[string]string) (any, error) {
 		m := q["market"]
 		if m == "" {
 			m = "us"
 		}
 		r, err := market.LoadRanking(m)
-		if err != nil || auth.UserFrom(ctx) != nil {
+		if err != nil || canSeeScores(ctx) {
 			return r, err
 		}
 		return market.PreviewRanking(r, rankingPreview), nil
@@ -127,13 +133,13 @@ var routes = map[string]route{
 		}
 		return market.LoadHeatmap(m)
 	}},
-	// 行业分析：行业分数公开；个股分数和名次登录后才给（和排行榜一致）。内容随登录状态变化，不让浏览器缓存
+	// 行业分析：行业分数公开；个股分数和名次只给会员（和排行榜一致）。内容随会员状态变化，不让浏览器缓存
 	"/api/industries": {0, func(ctx context.Context, q map[string]string) (any, error) {
 		m := q["market"]
 		if m == "" {
 			m = "us"
 		}
-		return market.LoadIndustries(m, auth.UserFrom(ctx) != nil)
+		return market.LoadIndustries(m, canSeeScores(ctx))
 	}},
 	"/api/options": {0, func(ctx context.Context, q map[string]string) (any, error) {
 		// 前端会定时刷新，不让浏览器缓存
@@ -272,11 +278,23 @@ func main() {
 		log.Fatal(err)
 	}
 	defer auth.Close()
+	go auth.WatchPayments(ctx)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", api)
 	auth.Register(mux)
+	registerAdmin(mux)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
+	// 后台管理前端（admin/ 项目的构建产物）挂在 /admin/，和主站同域，共用登录 Cookie
+	if dir := os.Getenv("ADMIN_STATIC_DIR"); dir != "" {
+		adminSite := http.StripPrefix("/admin", spa(dir))
+		mux.Handle("/admin/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+			w.Header().Set("X-Frame-Options", "DENY")
+			adminSite.ServeHTTP(w, r)
+		}))
+		mux.Handle("/admin", http.RedirectHandler("/admin/", http.StatusMovedPermanently))
+	}
 	if dir := os.Getenv("STATIC_DIR"); dir != "" {
 		mux.Handle("/", spa(dir))
 	}

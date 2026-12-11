@@ -106,3 +106,23 @@ func TestSortRanking(t *testing.T) {
 		}
 	}
 }
+
+func TestListingFilterSkipsNonCommon(t *testing.T) {
+	skip := []string{
+		"Comcast Holdings ZONES",
+		"AT&T Inc. 5.350% Global Notes due 2066",
+		"BitMine Immersion Technologies Inc. 9.5% Series A Perpetual Preferred Stock",
+		"Occidental Petroleum Corporation Warrants ",
+	}
+	keep := []string{"Comcast Corporation Class A Common Stock", "Verizon Communications Inc. Common Stock"}
+	for _, name := range skip {
+		if !uspNotCommon.MatchString(name) {
+			t.Errorf("%q 应被过滤", name)
+		}
+	}
+	for _, name := range keep {
+		if uspNotCommon.MatchString(name) {
+			t.Errorf("%q 不该被过滤", name)
+		}
+	}
+}

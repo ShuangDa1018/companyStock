@@ -8,6 +8,7 @@ import { useApi } from '../hooks/useApi'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { formatMoney } from '../lib/format'
+import { canSeeScores, unlockLink } from '../lib/membership'
 import { useMarket } from '../lib/market'
 import { isEn, t } from '../lib/i18n'
 import { sectorName } from '../lib/sectors'
@@ -43,8 +44,8 @@ export default function RankingPage() {
   useDocumentTitle(title)
   const navigate = useNavigate()
   const auth = useAuth()
-  // 未登录时后端只给最后几名（data.locked）。路径带上登录状态，登录 / 退出后不会命中另一种状态的缓存
-  const path = auth.loading ? null : `${api.ranking(market)}${auth.user ? `&u=${auth.user.id}` : ''}`
+  // 不是会员时后端只给最后几名（data.locked）。路径带上账号和会员状态，登录 / 退出 / 开通后不会命中另一种状态的缓存
+  const path = auth.loading ? null : `${api.ranking(market)}${auth.user ? `&u=${auth.user.id}&m=${canSeeScores(auth.user) ? 1 : 0}` : ''}`
   const { data, error, loading } = useApi<Ranking>(path, { refreshMs: 15_000 })
   const locked = Boolean(data?.locked)
   const [sector, setSector] = useState<string | null>(null)
@@ -259,7 +260,7 @@ const GHOST_ROWS = [
  * 下面一条分隔，接着是后端给的最后几名真实数据。
  */
 function LockedRows({ hidden, from, to }: { hidden: number; from: number; to: number }) {
-  const next = '/rank'
+  const unlock = unlockLink(useAuth().user, '/rank')
   return (
     <>
       <tr className="border-b border-separator">
@@ -302,11 +303,8 @@ function LockedRows({ hidden, from, to }: { hidden: number; from: number; to: nu
                 </span>
                 <p className="m-0 mt-3 text-lg font-semibold">{t('ranking.unlockTitle', { hidden })}</p>
                 <p className="m-0 mt-1.5 text-sm text-muted">{t('ranking.unlockHint')}</p>
-                <Link
-                  to={`/login?next=${encodeURIComponent(next)}`}
-                  className="btn-glow mt-6 min-w-44 px-7 py-2.5 text-sm"
-                >
-                  {t('ranking.loginToUnlock')}
+                <Link to={unlock.to} className="btn-glow mt-6 min-w-44 px-7 py-2.5 text-sm">
+                  {unlock.label}
                   <span className="btn-glow-arrow" aria-hidden>
                     →
                   </span>

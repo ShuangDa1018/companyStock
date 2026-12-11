@@ -20,6 +20,10 @@ type User struct {
 	PasswordHash string
 	GoogleSub    string // Google 账号的唯一 ID，没绑定时为空
 	CreatedAt    time.Time
+	Disabled     bool       // 被管理员停用：登录不了，已有会话失效
+	MemberUntil  *time.Time // 会员到期时间；nil 表示不是会员（见 member.go）
+	InviteCode   string     // 只有内存存储用；Postgres 里按需查
+	InvitedBy    int64      // 只有内存存储用
 }
 
 var errEmailTaken = errors.New("email taken")
@@ -33,6 +37,28 @@ type userStore interface {
 	createSession(ctx context.Context, tokenHash string, userID int64, expires time.Time) error
 	sessionUser(ctx context.Context, tokenHash string) (int64, error) // 不存在或过期返回 0
 	deleteSession(ctx context.Context, tokenHash string) error
+
+	// 后台管理用（admin.go）
+	listUsers(ctx context.Context, q string, filter UserFilter, offset, limit int) ([]AdminUser, int, error)
+	userStats(ctx context.Context) (UserStats, error)
+	setDisabled(ctx context.Context, id int64, disabled bool) error // 停用时同时删掉该用户的会话
+	setMemberUntil(ctx context.Context, id int64, until *time.Time) error
+	extendMember(ctx context.Context, id int64, months, days int) (*time.Time, error)
+
+	// 邀请（invite.go）
+	inviteCode(ctx context.Context, id int64) (string, error) // 没有就生成
+	userByInviteCode(ctx context.Context, code string) (*User, error)
+	setInvitedBy(ctx context.Context, id, inviter int64) (bool, error) // 已有邀请人时返回 false
+	invitees(ctx context.Context, id int64, limit int) (int, []Invitee, error)
+
+	// 充值订单（billing.go）
+	createOrder(ctx context.Context, o *Order) error // 金额和别的待支付订单撞了返回 errAmountTaken
+	orderByID(ctx context.Context, id int64) (*Order, error)
+	userOrders(ctx context.Context, userID int64, limit int) ([]Order, error)
+	pendingOrders(ctx context.Context) ([]Order, error) // 按下单时间升序
+	expireOrders(ctx context.Context) error
+	listOrders(ctx context.Context, status string, offset, limit int) (*OrderPage, error)
+	payOrder(ctx context.Context, o *Order, txHash, by string, months int) error
 }
 
 // ---- Postgres ----
@@ -53,6 +79,8 @@ CREATE TABLE IF NOT EXISTS sessions (
 	created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions(user_id);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled boolean NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS member_until timestamptz;
 DELETE FROM sessions WHERE expires_at < now();`
 
 type pgStore struct{ pool *pgxpool.Pool }
@@ -61,15 +89,18 @@ func newPgStore(ctx context.Context, pool *pgxpool.Pool) (*pgStore, error) {
 	if _, err := pool.Exec(ctx, schemaSQL); err != nil {
 		return nil, err
 	}
+	if _, err := pool.Exec(ctx, billingSchemaSQL); err != nil {
+		return nil, err
+	}
 	return &pgStore{pool: pool}, nil
 }
 
-const userCols = `id, email, name, password_hash, coalesce(google_sub, ''), created_at`
+const userCols = `id, email, name, password_hash, coalesce(google_sub, ''), created_at, disabled, member_until`
 
 func (s *pgStore) one(ctx context.Context, where string, arg any) (*User, error) {
 	u := &User{}
 	err := s.pool.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE `+where, arg).
-		Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.GoogleSub, &u.CreatedAt)
+		Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.GoogleSub, &u.CreatedAt, &u.Disabled, &u.MemberUntil)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -139,6 +170,7 @@ type memStore struct {
 	nextID   int64
 	users    map[int64]*User
 	sessions map[string]memSession
+	orders   memOrders
 }
 
 func newMemStore() *memStore {

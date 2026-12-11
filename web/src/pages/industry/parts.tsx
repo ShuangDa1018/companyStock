@@ -6,13 +6,14 @@ import { useAuth } from '../../lib/auth'
 import { isEn, t } from '../../lib/i18n'
 import { barTone, industryVerdict, scoreTone } from '../../lib/industry'
 import type { MarketId } from '../../lib/market'
+import { canSeeScores } from '../../lib/membership'
 
 const TONE = { good: 'success', mid: 'warning', bad: 'danger' } as const
 
-/** 读行业分析。路径带上登录状态，登录 / 退出后不会命中另一种状态的缓存（和排行榜一致） */
+/** 读行业分析。路径带上账号和会员状态，登录 / 退出后不会命中另一种状态的缓存（和排行榜一致） */
 export function useIndustries(market: MarketId) {
   const auth = useAuth()
-  const path = auth.loading ? null : `${api.industries(market)}${auth.user ? `&u=${auth.user.id}` : ''}`
+  const path = auth.loading ? null : `${api.industries(market)}${auth.user ? `&u=${auth.user.id}&m=${canSeeScores(auth.user) ? 1 : 0}` : ''}`
   const state = useApi<IndustryReport>(path, { refreshMs: 30_000 })
   return { ...state, loading: state.loading || auth.loading }
 }

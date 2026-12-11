@@ -95,10 +95,17 @@ func handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
 		failTo("google")
 		return
 	}
-	u, err := findOrCreateGoogleUser(r.Context(), info)
+	u, created, err := findOrCreateGoogleUser(r.Context(), info)
 	if err != nil {
 		log.Printf("[auth] google user: %v", err)
 		failTo("google")
+		return
+	}
+	if created {
+		rewardInviter(r.Context(), w, r, u)
+	}
+	if u.Disabled {
+		failTo("disabled")
 		return
 	}
 	if err := startSession(r.Context(), w, r, u); err != nil {
@@ -160,26 +167,27 @@ func doJSON(req *http.Request, out any) error {
 }
 
 // findOrCreateGoogleUser 先按 Google ID 找；找不到时，邮箱已验证且已注册过的账号直接绑定；否则新建。
-func findOrCreateGoogleUser(ctx context.Context, info *googleInfo) (*User, error) {
+// created 表示是新建的账号（用来算邀请）。
+func findOrCreateGoogleUser(ctx context.Context, info *googleInfo) (u *User, created bool, err error) {
 	if u, err := store.userByGoogle(ctx, info.Sub); err != nil || u != nil {
-		return u, err
+		return u, false, err
 	}
 	email, ok := normalizeEmail(info.Email)
 	if !ok || !info.EmailVerified {
-		return nil, errors.New("Google 邮箱缺失或未验证")
+		return nil, false, errors.New("Google 邮箱缺失或未验证")
 	}
 	if u, err := store.userByEmail(ctx, email); err != nil {
-		return nil, err
+		return nil, false, err
 	} else if u != nil {
 		if err := store.setGoogle(ctx, u.ID, info.Sub); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		u.GoogleSub = info.Sub
-		return u, nil
+		return u, false, nil
 	}
-	u := &User{Email: email, Name: strings.TrimSpace(info.Name), GoogleSub: info.Sub}
+	u = &User{Email: email, Name: strings.TrimSpace(info.Name), GoogleSub: info.Sub}
 	if err := store.createUser(ctx, u); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return u, nil
+	return u, true, nil
 }

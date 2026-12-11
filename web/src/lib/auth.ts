@@ -5,7 +5,19 @@ import { type MessageKey, t } from './i18n'
  * 登录状态。会话在 HttpOnly Cookie 里，前端拿不到令牌，只通过 /api/auth/me 知道“现在是谁”。
  * 应用启动时请求一次，登录、注册、退出后更新。
  */
-export type User = { id: number; email: string; name: string; hasGoogle: boolean; createdAt: string }
+export type User = {
+  id: number
+  email: string
+  name: string
+  hasGoogle: boolean
+  createdAt: string
+  /** 现在是否有效会员（由后台设置，到期自动失效） */
+  member: boolean
+  /** 会员到期时间 RFC3339；不是会员时没有 */
+  memberUntil?: string
+  /** 后台管理员（ADMIN_EMAILS），能看所有会员内容 */
+  isAdmin?: boolean
+}
 
 type AuthState = {
   /** 还没问过服务端时为 true */
@@ -42,6 +54,7 @@ const ERRORS: Record<string, MessageKey> = {
   google: 'auth.error.google',
   googleCancelled: 'auth.error.googleCancelled',
   googleDisabled: 'auth.error.googleDisabled',
+  disabled: 'auth.error.disabled',
 }
 
 export function authErrorText(code: string | null | undefined): string {

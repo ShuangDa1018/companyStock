@@ -6,15 +6,17 @@ import { Panel } from '../../components/ui/Panel'
 import { useDocumentTitle, useScrollingSticky } from '../../hooks/misc'
 import { useApi } from '../../hooks/useApi'
 import { api } from '../../lib/api'
+import { useAuth } from '../../lib/auth'
 import { chineseContentNote, companyName, useUsEnglish } from '../../lib/english'
 import { t } from '../../lib/i18n'
 import { usSymbolOf } from '../../lib/markets'
+import { canSeeScores } from '../../lib/membership'
 import { buildStory } from '../../lib/narrative'
 import { remember } from '../../lib/recent'
 import { scoreCompany } from '../../lib/score'
 import { KeyStats } from './KeyStats'
 import { CompanyNews } from './News'
-import { ScoreCard } from './ScoreCard'
+import { LockedScoreCard, ScoreCard } from './ScoreCard'
 import { SectionNav } from './SectionNav'
 import { Paragraph } from './Paragraph'
 import { SECTION_SLOTS } from './sections'
@@ -62,6 +64,8 @@ function BackLink() {
 function Dossier({ company }: { company: Company }) {
   const score = useMemo(() => scoreCompany(company), [company])
   const aside = useScrollingSticky<HTMLElement>()
+  // 买入评分只给会员看（分析文字和数据不受限）
+  const auth = useAuth()
   const story = useMemo(() => buildStory(company, score), [company, score])
   // 没有文字也没有图表的段落直接不渲染
   const sections = story.sections
@@ -112,7 +116,13 @@ function Dossier({ company }: { company: Company }) {
 
         {/* 吸顶但不另开滚动条：比一屏高时跟着页面滚，见 useScrollingSticky */}
         <aside ref={aside} className="order-first space-y-4 lg:sticky lg:order-none">
-          <ScoreCard result={score} company={company} />
+          {auth.loading ? (
+            <Skeleton className="h-72 rounded-2xl" />
+          ) : canSeeScores(auth.user) ? (
+            <ScoreCard result={score} company={company} />
+          ) : (
+            <LockedScoreCard />
+          )}
           <CompanyNews company={company} />
           <KeyStats company={company} />
         </aside>

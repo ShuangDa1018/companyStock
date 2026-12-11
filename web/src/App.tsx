@@ -18,6 +18,7 @@ const RankingPage = lazy(() => import('./pages/Ranking'))
 const IndustryHome = lazy(() => import('./pages/industry/IndustryHome'))
 const IndustryDetail = lazy(() => import('./pages/industry/IndustryDetail'))
 const LoginPage = lazy(() => import('./pages/Login'))
+const AccountPage = lazy(() => import('./pages/Account'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 export default function App() {
@@ -95,6 +96,14 @@ export default function App() {
           element={
             <Lazy>
               <IndustryDetail />
+            </Lazy>
+          }
+        />
+        <Route
+          path="account"
+          element={
+            <Lazy>
+              <AccountPage />
             </Lazy>
           }
         />

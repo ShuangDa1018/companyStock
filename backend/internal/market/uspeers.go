@@ -42,7 +42,8 @@ func uspTrim(s string) string { return strings.TrimFunc(s, uspIsJSSpace) }
 
 var (
 	// 不是普通股的交易线：权证、优先股、单位、配股权、债券
-	uspNotCommon = regexp.MustCompile(`(?i)warrant|preferred|\bunits?\b|\brights?\b|notes due|debenture|depositary shares representing`)
+	// ZONES：可交换次级债（如 CCZ “Comcast Holdings ZONES”），几乎不成交、市值是按正股算的，不是股票
+	uspNotCommon = regexp.MustCompile(`(?i)warrant|preferred|\bunits?\b|\brights?\b|notes due|debenture|\bzones\b|depositary shares representing`)
 	uspCleanName = regexp.MustCompile(`(?i)[` + uspJSWS + `]+(class [a-z]\b.*|common stock.*|capital stock.*|ordinary shares.*|american depositary shares.*|sponsored adr.*|common shares.*|subordinate voting shares.*)$`)
 	uspKeySuffix = regexp.MustCompile(`(?i)\b(class [a-z]\b.*|common stock.*|capital stock.*|ordinary shares.*|american depositary shares.*|sponsored adr.*)$`)
 	uspPunct     = regexp.MustCompile(`[.,]`)

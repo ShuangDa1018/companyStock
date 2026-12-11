@@ -2,10 +2,12 @@ import { Card, Chip, ProgressBar } from '@heroui/react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Company } from '../../../shared/types'
+import { useAuth } from '../../lib/auth'
 import { reportNameText } from '../../lib/format'
 import { t } from '../../lib/i18n'
+import { unlockLink } from '../../lib/membership'
 import { FACTOR_ANCHOR } from '../../lib/narrative'
-import { effectiveWeight, type ScoreResult } from '../../lib/score'
+import { effectiveWeight, FACTORS, type ScoreResult } from '../../lib/score'
 
 const TONE = { good: 'success', mid: 'warning', bad: 'danger' } as const
 
@@ -101,6 +103,52 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
         </ul>
         <p className="m-0 text-[11px] leading-relaxed text-muted">
           {t('company.scoreCard.itemsScoredHoverOr', { active, length: result.factors.length, value: basis ? ` · ${basis}` : '' })}{' '}
+          <Link to="/method" className="text-link no-underline hover:underline">
+            {t('company.scoreCard.howScoreWorks')}
+          </Link>
+        </p>
+      </Card.Content>
+    </Card>
+  )
+}
+
+/** 非会员看到的评分卡：只列六项名称，分数用模糊的占位条代替，引导登录 / 开通会员。 */
+export function LockedScoreCard() {
+  const { user } = useAuth()
+  const unlock = unlockLink(user, window.location.pathname)
+  return (
+    <Card>
+      <Card.Header className="flex flex-row items-center justify-between gap-3">
+        <p className="m-0 flex items-baseline gap-2.5">
+          <span className="text-sm font-medium">{t('company.scoreCard.buyScore')}</span>
+          <span className="num select-none text-2xl font-semibold leading-none tracking-tight blur-sm" aria-hidden>
+            88
+          </span>
+        </p>
+        <Chip color="warning" variant="soft" size="lg">
+          {t('company.scoreCard.lockedTitle')}
+        </Chip>
+      </Card.Header>
+      <Card.Content className="flex flex-col gap-3">
+        <ul className="m-0 flex list-none flex-col gap-2.5 p-0" aria-hidden>
+          {FACTORS.map((factor, i) => (
+            <li key={factor.id}>
+              <div className="mb-1 flex items-center justify-between text-sm">
+                <span>{factor.name}</span>
+                <span className="num select-none text-muted blur-[3px]">{[72, 58, 81, 64, 47, 69][i % 6]}</span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-surface-secondary">
+                <div className="h-full rounded-full bg-foreground/15 blur-[1px]" style={{ width: `${[72, 58, 81, 64, 47, 69][i % 6]}%` }} />
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="m-0 text-sm text-muted">{t('company.scoreCard.lockedHint')}</p>
+        <Link to={unlock.to} className="btn-glow px-5 py-2 text-center text-sm">
+          {unlock.label}
+        </Link>
+        <p className="m-0 text-[11px] leading-relaxed text-muted">
+          {t('company.scoreCard.lockedInvite')}{' '}
           <Link to="/method" className="text-link no-underline hover:underline">
             {t('company.scoreCard.howScoreWorks')}
           </Link>

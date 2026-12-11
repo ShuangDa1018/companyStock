@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+/* 后台管理：固定深色，和主站 TradingView 风格的配色一致 */
+@theme {
+  --color-bg: #131722;
+  --color-panel: #1e222d;
+  --color-panel-2: #2a2e39;
+  --color-line: #2a2e39;
+  --color-fg: #d1d4dc;
+  --color-muted: #787b86;
+  --color-accent: #2962ff;
+  --color-good: #089981;
+  --color-bad: #f23645;
+  --color-warn: #ff9800;
+  --font-sans: "Inter", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "IBM Plex Mono", "SF Mono", ui-monospace, Menlo, monospace;
+}
+
+html,
+body {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  margin: 0;
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.panel {
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+  border-radius: 0.5rem;
+}
+
+.btn {
+  cursor: pointer;
+  border: 1px solid var(--color-line);
+  background: transparent;
+  color: var(--color-fg);
+  border-radius: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  font-size: 0.875rem;
+}
+.btn:hover:not(:disabled) {
+  background: var(--color-panel-2);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.btn-primary {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: white;
+}
+.btn-primary:hover:not(:disabled) {
+  background: #1e53e5;
+}
+
+.input {
+  border: 1px solid var(--color-line);
+  background: var(--color-bg);
+  color: var(--color-fg);
+  border-radius: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  font-size: 0.875rem;
+  outline: none;
+}
+.input:focus {
+  border-color: var(--color-accent);
+}

@@ -82,6 +82,7 @@ func Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/logout", handleLogout)
 	mux.HandleFunc("GET /api/auth/google", handleGoogleStart)
 	mux.HandleFunc("GET /api/auth/google/callback", handleGoogleCallback)
+	registerBilling(mux)
 }
 
 // ---- 给前端的结构 ----
@@ -92,13 +93,21 @@ type publicUser struct {
 	Name      string `json:"name"`
 	HasGoogle bool   `json:"hasGoogle"`
 	CreatedAt string `json:"createdAt"`
+	IsAdmin   bool   `json:"isAdmin,omitempty"`
+	// 会员：member 是现在是否有效，memberUntil 是到期时间（RFC3339，不是会员时省略）
+	Member      bool   `json:"member"`
+	MemberUntil string `json:"memberUntil,omitempty"`
 }
 
 func toPublic(u *User) *publicUser {
 	if u == nil {
 		return nil
 	}
-	return &publicUser{ID: u.ID, Email: u.Email, Name: u.Name, HasGoogle: u.GoogleSub != "", CreatedAt: u.CreatedAt.UTC().Format(time.RFC3339)}
+	return &publicUser{
+		ID: u.ID, Email: u.Email, Name: u.Name, HasGoogle: u.GoogleSub != "",
+		CreatedAt: u.CreatedAt.UTC().Format(time.RFC3339), IsAdmin: IsAdmin(u),
+		Member: IsMember(u, time.Now()), MemberUntil: formatUntil(u.MemberUntil),
+	}
 }
 
 type meResponse struct {
@@ -169,7 +178,11 @@ func CurrentUser(r *http.Request) (*User, error) {
 	if err != nil || id == 0 {
 		return nil, err
 	}
-	return store.userByID(r.Context(), id)
+	u, err := store.userByID(r.Context(), id)
+	if err != nil || u == nil || u.Disabled {
+		return nil, err
+	}
+	return u, nil
 }
 
 type ctxKey struct{}
@@ -265,6 +278,7 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, "server")
 		return
 	}
+	rewardInviter(r.Context(), w, r, u)
 	if err := startSession(r.Context(), w, r, u); err != nil {
 		log.Printf("[auth] session: %v", err)
 		fail(w, http.StatusInternalServerError, "server")
@@ -309,6 +323,10 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limiter.reset(key)
+	if u.Disabled {
+		fail(w, http.StatusForbidden, "disabled")
+		return
+	}
 	if err := startSession(r.Context(), w, r, u); err != nil {
 		log.Printf("[auth] session: %v", err)
 		fail(w, http.StatusInternalServerError, "server")
