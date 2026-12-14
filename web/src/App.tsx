@@ -17,6 +17,9 @@ const MethodPage = lazy(() => import('./pages/Method'))
 const RankingPage = lazy(() => import('./pages/Ranking'))
 const IndustryHome = lazy(() => import('./pages/industry/IndustryHome'))
 const IndustryDetail = lazy(() => import('./pages/industry/IndustryDetail'))
+const SectorsHome = lazy(() => import('./pages/sectors/SectorsHome'))
+const GicsPage = lazy(() => import('./pages/sectors/GicsPage'))
+const ThemePage = lazy(() => import('./pages/sectors/ThemePage'))
 const LoginPage = lazy(() => import('./pages/Login'))
 const AccountPage = lazy(() => import('./pages/Account'))
 const NotFound = lazy(() => import('./pages/NotFound'))
@@ -96,6 +99,38 @@ export default function App() {
           element={
             <Lazy>
               <IndustryDetail />
+            </Lazy>
+          }
+        />
+        <Route
+          path="sectors"
+          element={
+            <Lazy>
+              <SectorsHome />
+            </Lazy>
+          }
+        />
+        <Route
+          path="sectors/themes"
+          element={
+            <Lazy>
+              <SectorsHome />
+            </Lazy>
+          }
+        />
+        <Route
+          path="sectors/themes/:id"
+          element={
+            <Lazy>
+              <ThemePage />
+            </Lazy>
+          }
+        />
+        <Route
+          path="sectors/:code"
+          element={
+            <Lazy>
+              <GicsPage />
             </Lazy>
           }
         />
