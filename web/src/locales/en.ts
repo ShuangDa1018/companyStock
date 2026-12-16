@@ -696,8 +696,8 @@ export const en: Record<MessageKey, string> = {
   'companies.sectorChangeHintNoDate': 'Last close, market-cap weighted',
   'companies.upDown': '{up} up · {down} down',
   'companies.heatmap': '{market} sector heatmap',
-  'companies.heatmapHint': 'Top 300 by market cap; size = market cap, color = daily change · as of {date}',
-  'companies.heatmapHintNoDate': 'Top 300 by market cap; size = market cap, color = daily change',
+  'companies.heatmapHint': 'Top 500 by market cap; size = market cap, color = daily change · as of {date}',
+  'companies.heatmapHintNoDate': 'Top 500 by market cap; size = market cap, color = daily change',
   'companies.heatmapLegend': 'Click any tile to open the company',
   'company.companyPage.back': 'Back',
 

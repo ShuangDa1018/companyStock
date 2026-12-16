@@ -697,8 +697,8 @@ export const zh = {
   'companies.sectorChangeHintNoDate': '上一交易日收盘，按市值加权',
   'companies.upDown': '{up} 涨 · {down} 跌',
   'companies.heatmap': '{market}行业热力图',
-  'companies.heatmapHint': '市值前 300 家，面积为市值、颜色为涨跌 · 截至 {date}',
-  'companies.heatmapHintNoDate': '市值前 300 家，面积为市值、颜色为涨跌',
+  'companies.heatmapHint': '市值前 500 家，面积为市值、颜色为涨跌 · 截至 {date}',
+  'companies.heatmapHintNoDate': '市值前 500 家，面积为市值、颜色为涨跌',
   'companies.heatmapLegend': '点任一方块进入公司详情',
   'company.companyPage.back': '返回',
 

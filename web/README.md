@@ -2,25 +2,26 @@
 
 搜索一家公司，阅读它的生意、估值、财务与风险，得到当前股价和一份可追溯的买入评分。
 
+以下命令都从仓库根目录开始（`docker-compose.yml`、`Dockerfile` 在根目录）：
+
 ```bash
-# 1. 数据库（Postgres，存 AI 整理的竞品）
+# 1. 数据库（Postgres）
 docker compose up -d db
 
-# 2. 后端（Go，http://127.0.0.1:8080）
-cd backend
-DATABASE_URL=postgres://wenpiao:wenpiao@127.0.0.1:5432/wenpiao?sslmode=disable \
-ANTHROPIC_API_KEY=sk-ant-... \
-go run ./cmd/server
+# 2. 后端（Go，http://127.0.0.1:8080，自动读 backend/.env）
+cd backend && go run ./cmd/server
 
-# 3. 前端（http://127.0.0.1:5173，/api 代理到 8080）
-npm install
-npm run dev
+# 3. 前台（http://127.0.0.1:5173，/api 代理到 8080）
+cd web && npm install && npm run dev
+
+# 4. 后台（可选，admin/）
+cd admin && npm install && npm run dev
 ```
 
-整套一起跑（后端托管前端静态文件，http://127.0.0.1:8080）：
+整套一起跑（一个镜像里后端托管前台和 /admin 后台，http://127.0.0.1:8080）：
 
 ```bash
-ANTHROPIC_API_KEY=sk-ant-... docker compose up -d --build
+docker compose up -d --build
 ```
 
 后端环境变量：
@@ -33,8 +34,8 @@ ANTHROPIC_API_KEY=sk-ant-... docker compose up -d --build
 | `ANTHROPIC_API_KEY` | 不设则不生成 AI 竞品，只用人工整理表和行业分类 |
 | `RIVALS_MODEL` | 生成竞品用的模型，默认 `claude-opus-5-5` |
 | `SEC_USER_AGENT` | 访问 SEC 用的 User-Agent，SEC 要求带联系方式，如 `investhub you@example.com` |
-| `RANKING` | 设为 `off` 不跑排行榜任务（本地开发不想每次重启都抓 300 家时用） |
-| `RANKING_POOL` | 排行榜股票池大小，默认 `300`（美股市值前 N 家） |
+| `RANKING` | 设为 `off` 不跑排行榜任务（本地开发不想每次重启都抓 500 家时用） |
+| `RANKING_POOL` | 排行榜股票池大小，默认 `500`（美股市值前 N 家） |
 
 ## 技术栈
 
@@ -59,7 +60,7 @@ backend/                Go 后端（JSON 与 shared/types.ts 一一对应）
     options.go blackscholes.go   美股期权链 + IV/希腊字母推算
     rivals*.go         直接竞争对手：人工整理表 → AI 整理（存库）→ 退回行业分类
     score.go           买入评分的数值部分（移植自 src/lib/score.ts，score_test.go 对照两边结果）
-    ranking.go         美股长线排行榜：每个交易日收盘后（纽约 17:00）给市值前 300 家打分，存库
+    ranking.go         美股长线排行榜：每个交易日收盘后（纽约 17:00）给市值前 500 家打分，存库
     sec.go             SEC 年报（10-K / 20-F）里讲竞争的段落，作为 AI 的依据
     store.go           竞品、排行榜存储（Postgres / 内存）
 shared/types.ts        前后端共用类型

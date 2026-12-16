@@ -29,7 +29,7 @@ function cellStyle(score: number | null): React.CSSProperties | undefined {
 
 /**
  * 行业分析总览：每个板块一张评分卡（总分 + 六个维度），下面是维度对照矩阵和细分行业强弱榜。
- * 数据和排行榜同源（市值前 300 家），每个交易日收盘后更新。
+ * 数据和排行榜同源（市值前 500 家），每个交易日收盘后更新。
  */
 export default function IndustryHome() {
   const market = useMarket()
@@ -46,7 +46,7 @@ export default function IndustryHome() {
         <div>
           <h1 className="m-0 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
           <p className="m-0 mt-2 max-w-3xl text-sm text-muted">
-            {t('industry.intro', { pool: data?.pool || 300, market: marketName })}{' '}
+            {t('industry.intro', { pool: data?.pool || 500, market: marketName })}{' '}
             <a href="#industry-method" className="text-link no-underline hover:underline">
               {t('industry.howItWorks')}
             </a>

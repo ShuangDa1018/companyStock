@@ -12,12 +12,12 @@ import (
 	"time"
 )
 
-// 长线排行榜（美股、A 股各一份）：市值前 N 家（默认 300），每个交易日收盘后逐家抓公司数据、用 score.go 打分，
+// 长线排行榜（美股、A 股各一份）：市值前 N 家（默认 500），每个交易日收盘后逐家抓公司数据、用 score.go 打分，
 // 整份结果存库（每个市场只留最新一份）。页面读的是存好的结果，不现算。
 //
 // 环境变量：
-//   RANKING=off      不跑排行任务（本地开发不想每次重启都抓 300 家时用）
-//   RANKING_POOL=300 股票池大小
+//   RANKING=off      不跑排行任务（本地开发不想每次重启都抓 500 家时用）
+//   RANKING_POOL=500 股票池大小
 
 const (
 	rankMarketUS = "us"
@@ -120,7 +120,7 @@ func rankPoolSize() int {
 	if n, err := strconv.Atoi(os.Getenv("RANKING_POOL")); err == nil && n > 0 {
 		return n
 	}
-	return 300
+	return 500
 }
 
 // latestSession 最近一个已经过了计算时间的交易日（只跳过周末，不处理节假日：节假日多算一次也无妨）。
@@ -167,7 +167,9 @@ func (st *rankState) run(ctx context.Context) {
 	for {
 		due := st.spec.latestSession(time.Now()).Format("2006-01-02")
 		st.mu.RLock()
-		stale := st.current == nil || st.current.AsOf < due || st.current.Version < rankingVersion
+		// 股票池调大（RANKING_POOL 或默认值）后，旧榜不等下一个交易日，启动时就重算
+		stale := st.current == nil || st.current.AsOf < due || st.current.Version < rankingVersion ||
+			st.current.Pool < rankPoolSize()
 		st.mu.RUnlock()
 		if stale {
 			st.build(ctx, due)
@@ -419,7 +421,7 @@ func LoadHeatmap(market string) (*Heatmap, error) {
 	return out, nil
 }
 
-// PreviewRanking 未登录时的预览：只给整份榜单的最后 n 家（名次保留，如共 300 家时给 291–300），其余要登录才能看。
+// PreviewRanking 未登录时的预览：只给整份榜单的最后 n 家（名次保留，如共 500 家时给 491–500），其余要登录才能看。
 // HideTopRanking 登录但不是会员：去掉前 n 名（会员专享），其余照常给。
 func HideTopRanking(r *Ranking, n int) *Ranking {
 	out := *r

@@ -35,7 +35,7 @@ function factorTone(score: number | null): string {
 }
 
 /**
- * 长线排行榜（美股 / A 股，由顶栏的市场选择决定）：市值前 300 家按买入评分排序，可按板块筛选、按任一项排序。
+ * 长线排行榜（美股 / A 股，由顶栏的市场选择决定）：市值前 500 家按买入评分排序，可按板块筛选、按任一项排序。
  * 分数由后端每个交易日收盘后批量算好（backend/internal/market/ranking.go），规则和公司页评分卡相同。
  */
 export default function RankingPage() {
@@ -93,7 +93,7 @@ export default function RankingPage() {
         <div>
           <h1 className="m-0 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
           <p className="m-0 mt-2 max-w-2xl text-sm text-muted">
-            {t('ranking.intro', { pool: data?.pool || 300, market: t(`ranking.market.${market}`) })}{' '}
+            {t('ranking.intro', { pool: data?.pool || 500, market: t(`ranking.market.${market}`) })}{' '}
             <Link to="/method" className="text-link no-underline hover:underline">
               {t('company.scoreCard.howScoreWorks')}
             </Link>

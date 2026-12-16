@@ -7,7 +7,7 @@ import type { RankJob } from '../lib/types'
 export function JobCards({ jobs, actions = false, onChange }: { jobs: RankJob[]; actions?: boolean; onChange?: () => void }) {
   const [message, setMessage] = useState<Record<string, string>>({})
   const rebuild = async (market: RankJob['market']) => {
-    if (!window.confirm(`现在重算${MARKETS[market]}排行榜？需要几分钟，会抓取约 300 家公司的数据。`)) return
+    if (!window.confirm(`现在重算${MARKETS[market]}排行榜？需要几分钟，会抓取约 500 家公司的数据。`)) return
     try {
       await postJson('/api/admin/ranking/rebuild', { market })
       setMessage((prev) => ({ ...prev, [market]: '已开始' }))

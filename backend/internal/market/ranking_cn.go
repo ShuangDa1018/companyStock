@@ -9,7 +9,7 @@ import (
 )
 
 // A 股排行榜的股票池：东方财富“估值分析”日表（沪深京全部 A 股，带申万二级行业和总市值），取最近一个交易日的市值前 n 家。
-// 北交所不进榜：市值普遍很小，前 300 里本来也没有。
+// 北交所不进榜：市值普遍很小，前 500 里本来也没有。
 
 const cnValuationURL = "https://datacenter-web.eastmoney.com/api/data/v1/get?"
 
