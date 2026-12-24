@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import type { IndustryCompany, IndustryGroup, IndustryReport, IndustrySector, RankMetrics } from '../../../shared/types'
 import { Change } from '../../components/ui/Change'
 import { Panel } from '../../components/ui/Panel'
@@ -23,6 +23,8 @@ import { useMarket } from '../../lib/market'
 import { unlockLink } from '../../lib/membership'
 import { sectorName } from '../../lib/sectors'
 import { Building, companyName, LoadingRows, ScoreBar, ScoreNum, useIndustries, VerdictChip } from './parts'
+import { NEW_TAB, openCompany } from '../../lib/openCompany'
+import { GiftNote } from '../../components/GiftNote'
 
 /**
  * 板块详情：综合结论 → 六维评分（含全市场对照和板块间名次）→ 关键指标对照 → 竞争格局 → 细分行业 → 成分股。
@@ -235,7 +237,7 @@ function Structure({ sector, companies }: { sector: IndustryGroup; companies: In
           const share = (c.marketCap ?? 0) / total
           return (
             <li key={c.secid} className="grid grid-cols-[8rem_1fr_3.5rem] items-center gap-3 text-sm sm:grid-cols-[11rem_1fr_3.5rem]">
-              <Link to={`/c/${encodeURIComponent(c.secid)}`} className="truncate text-foreground no-underline hover:text-accent">
+              <Link to={`/c/${encodeURIComponent(c.secid)}`} {...NEW_TAB} className="truncate text-foreground no-underline hover:text-accent">
                 {companyName(c)}
               </Link>
               <span className="block h-2.5 overflow-hidden rounded-full bg-default">
@@ -312,7 +314,6 @@ function companyValue(c: IndustryCompany, key: CompanySort): number | null {
 
 function CompanyTable({ companies, locked, market }: { companies: IndustryCompany[]; locked: boolean; market: string }) {
   const unlock = unlockLink(useAuth().user, window.location.pathname)
-  const navigate = useNavigate()
   const [sort, setSort] = useState<{ key: CompanySort; desc: boolean }>({ key: locked ? 'marketCap' : 'score', desc: true })
   useEffect(() => {
     setSort({ key: locked ? 'marketCap' : 'score', desc: true })
@@ -357,6 +358,7 @@ function CompanyTable({ companies, locked, market }: { companies: IndustryCompan
           <Link to={unlock.to} className={`no-underline hover:underline ${unlock.to === '/account' ? 'font-medium text-warning' : 'text-link'}`}>
             {unlock.label}
           </Link>
+          <GiftNote text={unlock.gift} className="ml-2 align-middle" />
         </p>
       ) : null}
       <div className="-mx-1 overflow-x-auto">
@@ -374,12 +376,12 @@ function CompanyTable({ companies, locked, market }: { companies: IndustryCompan
               return (
                 <tr
                   key={c.secid}
-                  onClick={() => navigate(href)}
+                  onClick={() => openCompany(href)}
                   className="cursor-pointer border-b border-separator transition-colors last:border-b-0 hover:bg-surface-secondary"
                 >
                   <td className="max-w-56 px-1.5 py-2">
                     <Link
-                      to={href}
+                      to={href} {...NEW_TAB}
                       onClick={(e) => e.stopPropagation()}
                       className="block truncate font-medium text-foreground no-underline hover:text-accent"
                     >

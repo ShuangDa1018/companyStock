@@ -111,13 +111,15 @@ export default function App() {
           }
         />
         <Route
-          path="sectors/themes"
+          path="sectors/gics"
           element={
             <Lazy>
               <SectorsHome />
             </Lazy>
           }
         />
+        {/* 旧地址：投资主题原先在 /sectors/themes，现在是 /sectors 的默认视图 */}
+        <Route path="sectors/themes" element={<Navigate to="/sectors" replace />} />
         <Route
           path="sectors/themes/:id"
           element={

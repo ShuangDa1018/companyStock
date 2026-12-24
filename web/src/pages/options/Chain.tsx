@@ -10,6 +10,7 @@ import { currencyName } from '../../lib/format'
 import { isEn, locale, t } from '../../lib/i18n'
 import { optionsPath, usMarketOpen } from '../../lib/markets'
 import { GammaWall } from './GammaWall'
+import { NEW_TAB } from '../../lib/openCompany'
 
 type View = 'quote' | 'greeks' | 'gex'
 
@@ -115,7 +116,7 @@ export default function OptionChainPage() {
               {isEn() || !company?.name ? t('options.chain.optionChainSubtitle') : company.name}
             </span>
             {company ? (
-              <Link to={`/c/${company.secid}`} className="text-sm text-link no-underline hover:underline">
+              <Link to={`/c/${company.secid}`} {...NEW_TAB} className="text-sm text-link no-underline hover:underline">
                 {t('options.chain.companyResearch')}
               </Link>
             ) : null}

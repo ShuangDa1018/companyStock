@@ -11,8 +11,15 @@ import { formatPrice } from '../lib/format'
 import { MARKETS, useMarket } from '../lib/market'
 import { FEATURED, optionsPath, type Featured } from '../lib/markets'
 import { readRecent } from '../lib/recent'
-import { FACTORS } from '../lib/score'
 import { isEn, t } from '../lib/i18n'
+import { pick } from '../lib/stocks'
+import { THEME_GROUPS, THEMES } from '../lib/themes'
+import { ThemeCard, UsOnlyNote } from './sectors/parts'
+import { NEW_TAB } from '../lib/openCompany'
+
+// 首页展示的投资主题：第一个主题分组（AI 产业链）
+const HOME_THEME_GROUP = THEME_GROUPS[0]
+const HOME_THEMES = THEMES.filter((theme) => theme.group === HOME_THEME_GROUP.id)
 
 export function Home() {
   useDocumentTitle(null)
@@ -57,7 +64,7 @@ export function Home() {
             {recent.map((item) => (
               <Link
                 key={item.secid}
-                to={`/c/${item.secid}`}
+                to={`/c/${item.secid}`} {...NEW_TAB}
                 className="flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm no-underline transition-colors hover:border-accent/60"
               >
                 <span className="font-medium">{item.name}</span>
@@ -77,7 +84,7 @@ export function Home() {
           {featured.map((item) => {
             const quote = quoteOf(item.secid)
             return (
-              <Link key={item.secid} to={`/c/${item.secid}`} className="group no-underline">
+              <Link key={item.secid} to={`/c/${item.secid}`} {...NEW_TAB} className="group no-underline">
                 <Card className="h-full transition-colors group-hover:bg-surface-secondary">
                   <Card.Content className="flex flex-col gap-3">
                     <div className="flex items-center gap-2.5">
@@ -107,27 +114,20 @@ export function Home() {
 
       <section>
         <SectionTitle
-          title={t('home.sixThingsScoreLooks')}
+          title={pick(HOME_THEME_GROUP.name)}
+          hint={t('home.themesHint')}
           action={
-            <Link to="/method" className="text-sm text-link no-underline hover:underline">
-              {t('home.fullRules')}
+            <Link to="/sectors" className="shrink-0 text-sm text-link no-underline hover:underline">
+              {t('home.allThemes')}
             </Link>
           }
         />
-        <ol className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
-          {FACTORS.map((factor, index) => (
-            <li key={factor.id} className="panel p-4">
-              <div className="flex items-baseline justify-between">
-                <span className="num text-xs text-accent">0{index + 1}</span>
-                <span className="num text-xs text-muted">
-                  {t('home.weight')} {Math.round(factor.weight * 100)}%
-                </span>
-              </div>
-              <p className="m-0 mt-2 text-base font-semibold">{factor.name}</p>
-              <p className="m-0 mt-1 text-sm text-muted">{factor.question}</p>
-            </li>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {HOME_THEMES.map((theme) => (
+            <ThemeCard key={theme.id} theme={theme} />
           ))}
-        </ol>
+        </div>
+        <UsOnlyNote />
       </section>
 
       {market === 'us' ? (
@@ -187,7 +187,7 @@ function TickerTape({
           return (
             <Link
               key={`${item.secid}-${index}`}
-              to={`/c/${item.secid}`}
+              to={`/c/${item.secid}`} {...NEW_TAB}
               aria-hidden={index >= featured.length || undefined}
               tabIndex={index >= featured.length ? -1 : undefined}
               className="flex shrink-0 items-center gap-2 border-r border-separator px-5 py-3 text-sm no-underline hover:bg-surface"

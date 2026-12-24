@@ -1,6 +1,6 @@
 import { Chip, ProgressBar, Skeleton } from '@heroui/react'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import type { RankItem, Ranking } from '../../shared/types'
 import { Change } from '../components/ui/Change'
 import { useDocumentTitle } from '../hooks/misc'
@@ -13,6 +13,8 @@ import { useMarket } from '../lib/market'
 import { isEn, t } from '../lib/i18n'
 import { sectorName } from '../lib/sectors'
 import { FACTORS, verdictOf } from '../lib/score'
+import { NEW_TAB, openCompany } from '../lib/openCompany'
+import { GiftNote } from '../components/GiftNote'
 
 type FactorId = (typeof FACTORS)[number]['id']
 type SortKey = 'score' | FactorId | 'marketCap' | 'change'
@@ -42,7 +44,6 @@ export default function RankingPage() {
   const market = useMarket()
   const title = t('ranking.titleOf', { market: t(`ranking.market.${market}`) })
   useDocumentTitle(title)
-  const navigate = useNavigate()
   const auth = useAuth()
   // 不是会员时后端只给最后几名（data.locked）。路径带上账号和会员状态，登录 / 退出 / 开通后不会命中另一种状态的缓存
   const path = auth.loading ? null : `${api.ranking(market)}${auth.user ? `&u=${auth.user.id}&m=${canSeeScores(auth.user) ? 1 : 0}` : ''}`
@@ -191,13 +192,13 @@ export default function RankingPage() {
                   return (
                     <tr
                       key={item.secid}
-                      onClick={() => navigate(href)}
+                      onClick={() => openCompany(href)}
                       className="cursor-pointer border-b border-separator transition-colors last:border-b-0 hover:bg-surface-secondary"
                     >
                       <td className="num px-2.5 py-2 text-right text-xs text-muted">{locked || lockedTop ? item.rank : index + 1}</td>
                       <td className="max-w-56 px-2.5 py-2">
                         <Link
-                          to={href}
+                          to={href} {...NEW_TAB}
                           onClick={(event) => event.stopPropagation()}
                           className="block truncate font-medium text-foreground no-underline hover:text-accent"
                           title={isEn() ? item.nameEn : item.name}
@@ -321,6 +322,11 @@ function LockedRows({ title, hint, divider, minRem }: { title: string; hint: str
                     →
                   </span>
                 </Link>
+                {unlock.gift ? (
+                  <div className="mt-3">
+                    <GiftNote text={unlock.gift} />
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>

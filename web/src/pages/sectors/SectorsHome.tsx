@@ -14,33 +14,42 @@ import {
 } from '../../lib/gics'
 import { t } from '../../lib/i18n'
 import { pick, type Text } from '../../lib/stocks'
-import { type Theme, THEME_GROUPS, themePath, THEMES, themesForNode } from '../../lib/themes'
+import { THEME_GROUPS, themePath, THEMES, themesForNode } from '../../lib/themes'
 import { GicsTree } from './GicsTree'
-import { Code, Disclaimer, LevelTag, SectionTitle, Tabs, ThemePills, TickerList, UsOnlyNote } from './parts'
+import { Code, Disclaimer, LevelTag, SectionTitle, ThemeCard, ThemePills, UsOnlyNote } from './parts'
 
 /**
- * 行业板块总览，两个标签：
- * /sectors         GICS 四级行业分类（11 → 25 → 74 → 163），一级行业卡片 + 可展开的完整分类树
- * /sectors/themes  投资主题，按主题分组
+ * 行业板块总览，两种视图，标题旁可互相切换：
+ * /sectors       投资主题（默认），按主题分组
+ * /sectors/gics  GICS 四级行业分类（11 → 25 → 74 → 163），一级行业卡片 + 可展开的完整分类树
  * 只讲分类结构，不含行情与评分。
  */
 export default function SectorsHome() {
   const { pathname } = useLocation()
-  const themesTab = pathname.replace(/\/$/, '').endsWith('/themes')
-  const title = t('sectors.title')
-  useDocumentTitle(themesTab ? `${t('sectors.tab.themes')} · ${title}` : title)
+  const themesTab = !pathname.replace(/\/$/, '').endsWith('/gics')
+  const title = themesTab ? t('sectors.tab.themes') : t('sectors.tab.gics')
+  useDocumentTitle(`${title} · ${t('sectors.title')}`)
   const [query, setQuery] = useState('')
   const q = norm(query)
 
   return (
     <article>
       <header>
-        <h1 className="m-0 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
-        <p className="m-0 mt-2 max-w-3xl text-sm text-muted">{t('sectors.intro')}</p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h1 className="m-0 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
+          <Link
+            to={themesTab ? '/sectors/gics' : '/sectors'}
+            className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-sm text-muted no-underline transition-colors hover:border-accent/60 hover:text-accent"
+          >
+            <span aria-hidden>⇄</span>
+            {themesTab ? t('sectors.switchToGics') : t('sectors.switchToThemes')}
+          </Link>
+        </div>
+        <p className="m-0 mt-2 max-w-3xl text-sm text-muted">
+          {themesTab ? t('sectors.introThemes') : t('sectors.introGics')}
+        </p>
         <UsOnlyNote />
       </header>
-
-      <Tabs />
 
       <input
         type="search"
@@ -203,18 +212,6 @@ function ThemesView() {
         )
       })}
     </>
-  )
-}
-
-function ThemeCard({ theme }: { theme: Theme }) {
-  return (
-    <Link to={themePath(theme)} className="panel group flex flex-col p-4 text-foreground no-underline hover:border-accent/60">
-      <h3 className="m-0 text-base font-semibold group-hover:text-accent">{pick(theme.name)}</h3>
-      <p className="m-0 mt-1 text-sm text-muted">{pick(theme.desc)}</p>
-      <div className="mt-auto pt-3">
-        <TickerList secids={theme.stocks} max={8} />
-      </div>
-    </Link>
   )
 }
 

@@ -22,7 +22,7 @@ export default function GicsPage() {
 
   return (
     <article>
-      <Breadcrumbs items={[{ to: '/sectors', label: t('sectors.title') }, ...nodeCrumbs(chain)]} />
+      <Breadcrumbs items={[{ to: '/sectors/gics', label: t('sectors.tab.gics') }, ...nodeCrumbs(chain)]} />
       <header>
         <div className="flex items-center gap-2">
           <LevelTag level={node.level} />

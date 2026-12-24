@@ -23,10 +23,11 @@ type AuthState = {
   /** 还没问过服务端时为 true */
   loading: boolean
   user: User | null
-  providers: { google: boolean }
+  /** email：开启了邮箱验证码（注册要验证码、可以找回密码） */
+  providers: { google: boolean; email: boolean }
 }
 
-let state: AuthState = { loading: true, user: null, providers: { google: false } }
+let state: AuthState = { loading: true, user: null, providers: { google: false, email: false } }
 const listeners = new Set<() => void>()
 
 function set(next: Partial<AuthState>) {
@@ -55,6 +56,10 @@ const ERRORS: Record<string, MessageKey> = {
   googleCancelled: 'auth.error.googleCancelled',
   googleDisabled: 'auth.error.googleDisabled',
   disabled: 'auth.error.disabled',
+  badCode: 'auth.error.badCode',
+  codeCooldown: 'auth.error.codeCooldown',
+  mailFailed: 'auth.error.mailFailed',
+  emailDisabled: 'auth.error.emailDisabled',
 }
 
 export function authErrorText(code: string | null | undefined): string {
@@ -85,8 +90,8 @@ export async function refreshAuth() {
   try {
     const response = await fetch('/api/auth/me', { credentials: 'same-origin' })
     if (!response.ok) throw new Error(String(response.status))
-    const data = (await response.json()) as { user: User | null; providers: { google: boolean } }
-    set({ loading: false, user: data.user, providers: data.providers })
+    const data = (await response.json()) as { user: User | null; providers: Partial<AuthState['providers']> }
+    set({ loading: false, user: data.user, providers: { google: !!data.providers?.google, email: !!data.providers?.email } })
   } catch {
     // 后端没起或网络问题：当作未登录，不挡页面
     set({ loading: false, user: null })
@@ -98,8 +103,20 @@ export async function login(email: string, password: string) {
   set({ user: data.user })
 }
 
-export async function register(email: string, password: string, name: string) {
-  const data = await post<{ user: User }>('/api/auth/register', { email, password, name })
+export async function register(email: string, password: string, name: string, code: string) {
+  const data = await post<{ user: User }>('/api/auth/register', { email, password, name, code })
+  set({ user: data.user })
+}
+
+/** 发邮箱验证码，返回多少秒后才能再发 */
+export async function sendEmailCode(email: string, purpose: 'register' | 'reset'): Promise<number> {
+  const data = await post<{ cooldown?: number }>('/api/auth/email-code', { email, purpose })
+  return data.cooldown ?? 60
+}
+
+/** 用验证码重置密码；成功后后端踢掉旧会话并直接登录 */
+export async function resetPassword(email: string, code: string, password: string) {
+  const data = await post<{ user: User }>('/api/auth/reset-password', { email, code, password })
   set({ user: data.user })
 }
 

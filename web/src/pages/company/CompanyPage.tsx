@@ -35,29 +35,8 @@ export default function CompanyPage() {
 
   return (
     <>
-      <BackLink />
       {loading ? <CompanySkeleton /> : error || !company ? <CompanyError message={error} /> : <Dossier company={company} />}
     </>
-  )
-}
-
-/** 返回上一页；直接打开详情页（没有站内历史）时回到公司总览 */
-function BackLink() {
-  const navigate = useNavigate()
-  const onBack = () => {
-    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
-    if (idx > 0) navigate(-1)
-    else navigate('/companies')
-  }
-  return (
-    <button
-      type="button"
-      onClick={onBack}
-      className="mb-4 inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-sm text-muted transition-colors hover:text-foreground"
-    >
-      <span aria-hidden>←</span>
-      {t('company.companyPage.back')}
-    </button>
   )
 }
 

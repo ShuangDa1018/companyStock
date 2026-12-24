@@ -7,6 +7,7 @@ import { currencyName, formatAmount, formatMoney, formatMultiple, formatPct, for
 import { isEn, t } from '../../lib/i18n'
 import { usSymbolOf } from '../../lib/markets'
 import { useInsight } from './Profile'
+import { NEW_TAB } from '../../lib/openCompany'
 
 const RANK_ROWS = 8
 const TABLE_ROWS = 12
@@ -106,7 +107,7 @@ function RankBars({ insight, currency }: { insight: Insight; currency: string })
     <li className="grid grid-cols-[1.5rem_minmax(5rem,8rem)_1fr_auto] items-center gap-2 py-1">
       <span className="num text-right text-xs text-muted">{rank}</span>
       <Link
-        to={`/c/${peer.secid}`}
+        to={`/c/${peer.secid}`} {...NEW_TAB}
         className={`truncate text-sm no-underline hover:text-link ${peer.self ? 'font-semibold text-foreground' : 'text-foreground/85'}`}
       >
         {peerName(peer)}
@@ -471,7 +472,7 @@ function PeerTable({ insight, currency }: { insight: Insight; currency: string }
                 <Table.Row key={peer.secid} className={peer.self ? 'bg-accent/8' : undefined}>
                   <Table.Cell>
                     <Link
-                      to={`/c/${peer.secid}`}
+                      to={`/c/${peer.secid}`} {...NEW_TAB}
                       className={`no-underline hover:text-link ${peer.self ? 'font-semibold text-foreground' : 'text-foreground'}`}
                     >
                       {peerName(peer)}
@@ -582,7 +583,7 @@ export function PeerPeBars({ company }: { company: Company }) {
             <li key={row.key} className="grid grid-cols-[minmax(5rem,9rem)_1fr_4.5rem] items-center gap-2 py-1">
               {row.secid ? (
                 <Link
-                  to={`/c/${row.secid}`}
+                  to={`/c/${row.secid}`} {...NEW_TAB}
                   className="truncate text-sm text-foreground/85 no-underline hover:text-link"
                 >
                   {row.name}

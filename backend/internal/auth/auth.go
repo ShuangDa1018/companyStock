@@ -8,6 +8,7 @@
 //	DATABASE_URL          有则存 Postgres，没有存内存（重启即丢）
 //	GOOGLE_CLIENT_ID      两个都配了才开启 Google 登录
 //	GOOGLE_CLIENT_SECRET
+//	RESEND_API_KEY        配了才开启邮箱验证码（注册验证、忘记密码），见 email.go
 //	PUBLIC_URL            站点对外地址，如 https://example.com；用来拼 Google 回调地址，不配就按请求的 Host 推断
 package auth
 
@@ -80,6 +81,8 @@ func Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/register", handleRegister)
 	mux.HandleFunc("POST /api/auth/login", handleLogin)
 	mux.HandleFunc("POST /api/auth/logout", handleLogout)
+	mux.HandleFunc("POST /api/auth/email-code", handleEmailCode)
+	mux.HandleFunc("POST /api/auth/reset-password", handleResetPassword)
 	mux.HandleFunc("GET /api/auth/google", handleGoogleStart)
 	mux.HandleFunc("GET /api/auth/google/callback", handleGoogleCallback)
 	registerBilling(mux)
@@ -114,6 +117,7 @@ type meResponse struct {
 	User      *publicUser `json:"user"`
 	Providers struct {
 		Google bool `json:"google"`
+		Email  bool `json:"email"` // 开启了邮箱验证码：注册要填验证码，可以找回密码
 	} `json:"providers"`
 }
 
@@ -210,6 +214,7 @@ func handleMe(w http.ResponseWriter, r *http.Request) {
 	var res meResponse
 	res.User = toPublic(u)
 	res.Providers.Google = googleEnabled()
+	res.Providers.Email = emailEnabled()
 	send(w, http.StatusOK, res)
 }
 
@@ -217,6 +222,7 @@ type credentials struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
 	Name     string `json:"name"`
+	Code     string `json:"code"` // 注册时的邮箱验证码（开启邮箱验证时必填）
 }
 
 // readJSON 只收 application/json：跨站的 HTML 表单发不出这种请求，配合 SameSite 防 CSRF
@@ -259,6 +265,10 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusTooManyRequests, "tooManyAttempts")
 		return
 	}
+	if emailEnabled() && !codes.check(purposeRegister, email, in.Code, time.Now()) {
+		fail(w, http.StatusBadRequest, "badCode")
+		return
+	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "server")
@@ -269,6 +279,7 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 		name = string([]rune(name)[:40])
 	}
 	u := &User{Email: email, Name: name, PasswordHash: string(hash)}
+	withSignupTrial(u, time.Now())
 	if err := store.createUser(r.Context(), u); err != nil {
 		if errors.Is(err, errEmailTaken) {
 			fail(w, http.StatusConflict, "emailTaken")

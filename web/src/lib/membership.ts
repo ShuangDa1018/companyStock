@@ -18,8 +18,9 @@ export function canSeeScores(user: { member: boolean; isAdmin?: boolean } | null
  * 没权限时“解锁”按钮去哪：没登录去登录页（回来还是当前页），登录了去个人中心开通。
  * className：登录按钮用蓝色 btn-glow，开通会员用金色（会员同款）btn-glow btn-member
  */
-export function unlockLink(user: unknown, next: string): { to: string; label: string; className: string } {
+export function unlockLink(user: unknown, next: string): { to: string; label: string; className: string; gift?: string } {
   return user
     ? { to: '/account', label: t('membership.unlock'), className: 'btn-glow btn-member' }
-    : { to: `/login?next=${encodeURIComponent(next)}`, label: t('ranking.loginToUnlock'), className: 'btn-glow' }
+    : { to: `/login?next=${encodeURIComponent(next)}`, label: t('ranking.loginToUnlock'), className: 'btn-glow', gift: t('auth.signupGift') }
 }
+

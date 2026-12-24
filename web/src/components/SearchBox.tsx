@@ -10,6 +10,7 @@ import { useMarket, type MarketId } from '../lib/market'
 import { readRecent } from '../lib/recent'
 import { isEn, t } from '../lib/i18n'
 import { exchangeName } from '../lib/english'
+import { openCompany } from '../lib/openCompany'
 
 type Props = {
   size?: 'hero' | 'compact'
@@ -102,7 +103,7 @@ export function SearchBox({ size = 'hero', shortcut = false, target = 'company' 
     setOpen(false)
     setQuery('')
     input.current?.blur()
-    if (!forOptions) return navigate(`/c/${option.secid}`)
+    if (!forOptions) return openCompany(`/c/${option.secid}`)
     const symbol = option.secid.startsWith('direct.') ? option.name : usSymbolOf(option.secid)
     if (symbol) navigate(optionsPath.chain(symbol))
   }

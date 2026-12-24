@@ -41,7 +41,10 @@ export function AppShell() {
             <Link to="/learn" className="text-muted no-underline hover:text-foreground">
               {t('layout.appShell.options101')}
             </Link>
-            <span>{t('brand.name')}</span>
+            <span className="inline-flex items-center gap-1.5">
+              <img src="/favicon.svg" alt="" width={14} height={14} />
+              {t('brand.name')}
+            </span>
           </p>
         </div>
       </footer>

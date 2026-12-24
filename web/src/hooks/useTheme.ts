@@ -2,7 +2,8 @@ import { useCallback, useSyncExternalStore } from 'react'
 
 export type Theme = 'dark' | 'light'
 
-const KEY = 'digao.theme'
+// 换过键名：旧的 digao.theme 作废，所有人从默认深色重新开始
+const KEY = 'wenpiao.theme'
 const listeners = new Set<() => void>()
 
 function read(): Theme {

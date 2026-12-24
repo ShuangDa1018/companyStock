@@ -39,26 +39,56 @@ function when(time: string, now = new Date()): string {
   return `${year}-${month}-${day}`
 }
 
+/** 日期标签：今天 / 今年的月日 / 更早带年份（不含时刻） */
+function dayOf(time: string, now = new Date()): string {
+  return when(time.split(' ')[0], now)
+}
+
+/** 小时间线：左侧一条竖线，按日期分组，日期只写一次；每条新闻一个圆点、时刻 + 来源、标题最多两行 */
 function NewsList({ items }: { items: NewsItem[] }) {
+  const groups: { day: string; items: NewsItem[] }[] = []
+  for (const item of items) {
+    const day = dayOf(item.time)
+    const last = groups[groups.length - 1]
+    if (last?.day === day) last.items.push(item)
+    else groups.push({ day, items: [item] })
+  }
   return (
-    <ul className="m-0 list-none p-0">
-      {items.map((item) => (
-        <li key={item.id} className="flex items-baseline gap-2 border-b border-separator py-1.5 text-sm last:border-b-0">
-          <span className="num shrink-0 text-xs text-muted" title={item.time}>
-            {when(item.time)}
-          </span>
-          <a
-            href={item.url}
-            target="_blank"
-            rel="noreferrer"
-            className="min-w-0 truncate text-foreground hover:text-accent hover:underline"
-            title={item.source ? `${item.title}（${item.source}）` : item.title}
-          >
-            {item.title}
-          </a>
+    <ol className="relative m-0 ml-1 list-none border-l border-muted/30 p-0">
+      {groups.map((group, g) => (
+        <li key={group.day + g} className="relative pb-3 pl-4 last:pb-0">
+          <span
+            aria-hidden
+            className={`absolute top-1 -left-[5px] size-2.5 rounded-full ring-2 ring-surface ${g === 0 ? 'bg-accent' : 'bg-muted'}`}
+          />
+          <div className="mb-1 text-xs font-medium text-foreground">{group.day}</div>
+          <ul className="m-0 list-none space-y-2 p-0">
+            {group.items.map((item) => {
+              const clock = item.time.split(' ')[1]?.slice(0, 5)
+              return (
+                <li key={item.id} className="relative">
+                  <span aria-hidden className="absolute top-[7px] -left-[18.5px] size-1.5 rounded-full bg-muted/50" />
+                  <a
+                    href={item.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="line-clamp-2 text-[13px] leading-snug text-foreground no-underline hover:text-accent"
+                    title={item.title}
+                  >
+                    {item.title}
+                  </a>
+                  {clock || item.source ? (
+                    <span className="num block text-[11px] leading-4 text-muted" title={item.time}>
+                      {[clock, item.source].filter(Boolean).join(' · ')}
+                    </span>
+                  ) : null}
+                </li>
+              )
+            })}
+          </ul>
         </li>
       ))}
-    </ul>
+    </ol>
   )
 }
 

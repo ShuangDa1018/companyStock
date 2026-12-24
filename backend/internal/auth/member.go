@@ -8,6 +8,15 @@ import (
 // 会员：users.member_until 记录到期时间，到期自动失效，不需要定时任务。
 // 目前只能由管理员在后台设置（以后接支付时，付款成功也调 SetMemberUntil）。
 
+// SignupTrial 新注册账号（邮箱注册或第一次用 Google 登录）送的会员时长，从注册那一刻算起
+const SignupTrial = 24 * time.Hour
+
+// withSignupTrial 给即将创建的新账号填上试用会员到期时间
+func withSignupTrial(u *User, now time.Time) {
+	until := now.Add(SignupTrial)
+	u.MemberUntil = &until
+}
+
 // MemberForever 永久会员存成这个时间，前端显示“永久”
 var MemberForever = time.Date(2099, 12, 31, 23, 59, 59, 0, time.UTC)
 

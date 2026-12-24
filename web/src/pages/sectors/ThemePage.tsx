@@ -7,7 +7,7 @@ import { findTheme, nodesOfTheme, relatedThemes, THEME_GROUPS, THEMES } from '..
 import { NotFound } from './GicsPage'
 import { Breadcrumbs, Code, Disclaimer, LevelTag, SectionTitle, StockChips, ThemePills, UsOnlyNote } from './parts'
 
-/** 投资主题详情：/sectors/themes/:id —— 说明、代表公司、涉及的 GICS 子行业、相关主题 */
+/** 投资主题详情：/sectors/themes/:id —— 说明、代表公司、涉及的 GICS 子行业、相关主题（面包屑回到 /sectors，即主题视图） */
 export default function ThemePage() {
   const theme = findTheme(useParams().id ?? '')
   useDocumentTitle(theme ? `${pick(theme.name)} · ${t('sectors.title')}` : t('sectors.notFound'))
@@ -22,8 +22,7 @@ export default function ThemePage() {
     <article>
       <Breadcrumbs
         items={[
-          { to: '/sectors', label: t('sectors.title') },
-          { to: '/sectors/themes', label: t('sectors.tab.themes') },
+          { to: '/sectors', label: t('sectors.tab.themes') },
           { label: pick(theme.name) },
         ]}
       />

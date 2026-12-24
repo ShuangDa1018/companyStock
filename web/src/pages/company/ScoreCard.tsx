@@ -1,4 +1,4 @@
-import { Card, Chip, ProgressBar } from '@heroui/react'
+import { Card, Chip } from '@heroui/react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Company } from '../../../shared/types'
@@ -8,10 +8,11 @@ import { t } from '../../lib/i18n'
 import { unlockLink } from '../../lib/membership'
 import { FACTOR_ANCHOR } from '../../lib/narrative'
 import { effectiveWeight, type ScoreResult } from '../../lib/score'
+import { GiftNote } from '../../components/GiftNote'
 
 const TONE = { good: 'success', mid: 'warning', bad: 'danger' } as const
 
-/** 侧栏评分卡：总分、结论（点击看各档含义）、六项分数（悬停或点击看评分依据）。 */
+/** 侧栏评分卡：总分、结论（点击看各档含义）、六项分数画成六边形雷达图（点顶点或下方条目看评分依据）。 */
 export function ScoreCard({ result, company }: { result: ScoreResult; company: Company }) {
   const [open, setOpen] = useState<string | null>(null)
   const active = result.factors.filter((factor) => factor.score != null).length
@@ -37,70 +38,64 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
         </Link>
       </Card.Header>
       <Card.Content className="flex flex-col gap-3">
-        <ul className="m-0 flex list-none flex-col gap-1 p-0">
+        <Radar
+          axes={result.factors.map((factor) => ({ id: factor.id, label: factor.name, score: factor.score }))}
+          active={open}
+          onSelect={(id) => setOpen(open === id ? null : id)}
+        />
+        <ul className="m-0 grid list-none grid-cols-2 gap-1 p-0">
           {result.factors.map((factor) => {
             const weight = effectiveWeight(result.factors, factor.id)
-            const fill =
-              factor.score == null
-                ? undefined
-                : factor.score >= 66
-                  ? 'success'
-                  : factor.score < 45
-                    ? 'danger'
-                    : 'accent'
             const on = open === factor.id
-            const anchor = factor.score == null ? null : `#${FACTOR_ANCHOR[factor.id] ?? factor.id}`
             return (
-              <li key={factor.id} className="group relative">
+              <li key={factor.id}>
                 <button
                   type="button"
                   aria-expanded={on}
                   onClick={() => setOpen(on ? null : factor.id)}
-                  className={`-mx-2 block w-[calc(100%+1rem)] cursor-pointer rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-foreground transition-colors hover:bg-surface-secondary ${on ? 'bg-surface-secondary' : ''}`}
+                  className={`flex w-full cursor-pointer items-baseline justify-between gap-2 rounded-md border-0 bg-transparent px-2 py-1 text-left text-sm text-foreground transition-colors hover:bg-surface-secondary ${on ? 'bg-surface-secondary' : ''}`}
+                  title={
+                    factor.score == null
+                      ? t('company.scoreCard.notScored')
+                      : t('company.scoreCard.weight', { weight: Math.round(weight * 100) })
+                  }
                 >
-                  <ProgressBar aria-label={factor.name} value={factor.score ?? 0} maxValue={100} size="sm" color={fill}>
-                    <div className="mb-1 flex items-center justify-between gap-2 text-sm">
-                      <span>{factor.name}</span>
-                      <span className="flex items-baseline gap-2">
-                        <span className="text-[11px] text-muted">
-                          {factor.score == null
-                            ? t('company.scoreCard.notScored')
-                            : t('company.scoreCard.weight', { weight: Math.round(weight * 100) })}
-                        </span>
-                        <b className="num w-7 text-right font-medium">{factor.score ?? '—'}</b>
-                      </span>
-                    </div>
-                    <ProgressBar.Track>
-                      <ProgressBar.Fill />
-                    </ProgressBar.Track>
-                  </ProgressBar>
+                  <span className="truncate">{factor.name}</span>
+                  <b className={`num font-medium ${toneText(factor.score)}`}>{factor.score ?? '—'}</b>
                 </button>
-                {/* 依据默认收起：大屏悬停时浮在卡片左侧，点击可固定；小屏点击后在行内展开 */}
-                <div
-                  role="note"
-                  className={[
-                    'mt-1 rounded-lg border border-border bg-overlay p-3 text-xs leading-relaxed text-foreground/85 shadow-lg',
-                    'lg:absolute lg:top-0 lg:right-full lg:z-40 lg:mt-0 lg:mr-4 lg:w-80',
-                    on ? 'block' : 'hidden lg:group-hover:block',
-                  ].join(' ')}
-                >
-                  <p className="m-0 mb-1 font-medium text-foreground">
-                    {factor.name}
-                    {factor.score != null ? (
-                      <span className="num ml-2 text-muted">{t('company.scoreCard.pts', { score: factor.score })}</span>
-                    ) : null}
-                  </p>
-                  <p className="m-0">{factor.note}</p>
-                  {anchor ? (
-                    <a href={anchor} className="mt-2 inline-block text-link no-underline hover:underline">
-                      {t('company.scoreCard.seeDataReport')}
-                    </a>
-                  ) : null}
-                </div>
               </li>
             )
           })}
         </ul>
+        {(() => {
+          const factor = result.factors.find((item) => item.id === open)
+          if (!factor) return null
+          const weight = effectiveWeight(result.factors, factor.id)
+          const anchor = factor.score == null ? null : `#${FACTOR_ANCHOR[factor.id] ?? factor.id}`
+          return (
+            <div role="note" className="rounded-lg border border-border bg-surface-secondary p-3 text-xs leading-relaxed text-foreground/85">
+              <p className="m-0 mb-1 flex items-baseline justify-between gap-2 font-medium text-foreground">
+                <span>
+                  {factor.name}
+                  {factor.score != null ? (
+                    <span className="num ml-2 text-muted">{t('company.scoreCard.pts', { score: factor.score })}</span>
+                  ) : null}
+                </span>
+                <span className="text-[11px] font-normal text-muted">
+                  {factor.score == null
+                    ? t('company.scoreCard.notScored')
+                    : t('company.scoreCard.weight', { weight: Math.round(weight * 100) })}
+                </span>
+              </p>
+              <p className="m-0">{factor.note}</p>
+              {anchor ? (
+                <a href={anchor} className="mt-2 inline-block text-link no-underline hover:underline">
+                  {t('company.scoreCard.seeDataReport')}
+                </a>
+              ) : null}
+            </div>
+          )
+        })()}
         <p className="m-0 text-[11px] leading-relaxed text-muted">
           {t('company.scoreCard.itemsScoredHoverOr', { active, length: result.factors.length, value: basis ? ` · ${basis}` : '' })}{' '}
           <Link to="/method" className="text-link no-underline hover:underline">
@@ -109,6 +104,123 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
         </p>
       </Card.Content>
     </Card>
+  )
+}
+
+/** 分数对应的颜色：≥66 绿、<45 红、其余黄；没评分为灰 */
+function toneText(score: number | null): string {
+  if (score == null) return 'text-muted'
+  return score >= 66 ? 'text-success' : score < 45 ? 'text-danger' : 'text-warning'
+}
+function toneFill(score: number | null): string {
+  if (score == null) return 'fill-muted'
+  return score >= 66 ? 'fill-success' : score < 45 ? 'fill-danger' : 'fill-warning'
+}
+
+type Axis = { id: string; label: string; score: number | null }
+
+// 雷达图的画布（SVG 逻辑坐标），按容器宽度等比缩放
+const RW = 300
+const RH = 252
+const CX = RW / 2
+const CY = 128
+const R = 86
+const RINGS = [20, 40, 60, 80, 100]
+
+/** 第 i 根轴（从正上方开始顺时针）上、分数为 value 的点 */
+function point(i: number, n: number, value: number): [number, number] {
+  const angle = -Math.PI / 2 + (i * 2 * Math.PI) / n
+  const r = (R * value) / 100
+  return [CX + r * Math.cos(angle), CY + r * Math.sin(angle)]
+}
+const pathOf = (points: [number, number][]) => points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
+
+/**
+ * 六边形雷达图：每根轴一个维度，0–100 分；背景是 20/40/60/80/100 五圈网格。
+ * 没评分的维度按 0 画、顶点空心，标签显示“—”。点顶点或标签选中该维度。
+ */
+function Radar({
+  axes,
+  active,
+  onSelect,
+  ghost = false,
+}: {
+  axes: Axis[]
+  active?: string | null
+  onSelect?: (id: string) => void
+  ghost?: boolean
+}) {
+  const n = axes.length
+  if (n < 3) return null
+  const shape = axes.map((axis, i) => point(i, n, axis.score ?? 0))
+  return (
+    <svg viewBox={`0 0 ${RW} ${RH}`} className="block w-full select-none" role="img" aria-label={axes.map((a) => `${a.label} ${a.score ?? '—'}`).join('，')}>
+      {/* 网格：同心多边形 + 轴线 */}
+      {RINGS.map((ring) => (
+        <polygon
+          key={ring}
+          points={pathOf(axes.map((_, i) => point(i, n, ring)))}
+          className={`fill-none ${ring === 100 ? 'stroke-foreground/25' : 'stroke-foreground/10'}`}
+          strokeWidth={1}
+        />
+      ))}
+      {axes.map((axis, i) => {
+        const [x, y] = point(i, n, 100)
+        return <line key={axis.id} x1={CX} y1={CY} x2={x} y2={y} className="stroke-foreground/10" strokeWidth={1} />
+      })}
+      {/* 60 分参考线的刻度 */}
+      <text x={CX + 3} y={point(0, n, 60)[1] + 3} className="fill-muted text-[8px]">
+        60
+      </text>
+      {/* 分数形状 */}
+      <polygon points={pathOf(shape)} className="fill-accent/25 stroke-accent" strokeWidth={2} strokeLinejoin="round" />
+      {axes.map((axis, i) => {
+        const [x, y] = shape[i]
+        const on = active === axis.id
+        return (
+          <circle
+            key={axis.id}
+            cx={x}
+            cy={y}
+            r={on ? 5 : 3.5}
+            className={axis.score == null ? 'fill-background stroke-muted' : `${toneFill(axis.score)} stroke-background`}
+            strokeWidth={1.5}
+          />
+        )
+      })}
+      {/* 标签：维度名 + 分数，放在轴外侧；可点击 */}
+      {axes.map((axis, i) => {
+        const [x, y] = point(i, n, 100)
+        const dx = x - CX
+        const anchor = Math.abs(dx) < 1 ? 'middle' : dx > 0 ? 'start' : 'end'
+        const ox = Math.abs(dx) < 1 ? 0 : dx > 0 ? 8 : -8
+        const top = y < CY - 1
+        const bottom = y > CY + 1 && Math.abs(dx) < 1
+        const ly = top && Math.abs(dx) < 1 ? y - 22 : bottom ? y + 14 : y - 4
+        const on = active === axis.id
+        return (
+          <g
+            key={axis.id}
+            onClick={onSelect ? () => onSelect(axis.id) : undefined}
+            className={onSelect ? 'cursor-pointer' : undefined}
+            role={onSelect ? 'button' : undefined}
+            aria-label={onSelect ? `${axis.label} ${axis.score ?? '—'}` : undefined}
+          >
+            <text x={x + ox} y={ly} textAnchor={anchor} className={`text-[11px] ${on ? 'fill-accent font-semibold' : 'fill-foreground/80'}`}>
+              {axis.label}
+            </text>
+            <text
+              x={x + ox}
+              y={ly + 13}
+              textAnchor={anchor}
+              className={`num text-[12px] font-semibold ${ghost ? 'fill-muted' : toneFill(axis.score)}`}
+            >
+              {axis.score ?? '—'}
+            </text>
+          </g>
+        )
+      })}
+    </svg>
   )
 }
 
@@ -134,17 +246,7 @@ export function LockedScoreCard() {
               <span className="num text-3xl font-semibold">68</span>
               <span className="h-7 w-16 rounded-full bg-success/30" />
             </div>
-            {GHOST.map((v, i) => (
-              <div key={i}>
-                <div className="mb-1 flex justify-between text-sm">
-                  <span className="h-3 w-14 rounded bg-foreground/25" />
-                  <span className="num text-muted">{v}</span>
-                </div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-surface-secondary">
-                  <div className={`h-full rounded-full ${v >= 66 ? 'bg-success' : v < 50 ? 'bg-danger' : 'bg-accent'}`} style={{ width: `${v}%` }} />
-                </div>
-              </div>
-            ))}
+            <Radar ghost axes={GHOST.map((score, i) => ({ id: String(i), label: '· · ·', score }))} />
           </div>
           <div className="absolute inset-0 grid place-items-center p-2">
             <div className="rounded-xl border border-border bg-[var(--overlay)] px-4 py-4 text-center shadow-lg">
@@ -158,6 +260,7 @@ export function LockedScoreCard() {
               <Link to={unlock.to} className={`${unlock.className} mt-3 px-5 py-2 text-sm`}>
                 {unlock.label}
               </Link>
+              <GiftNote text={unlock.gift} className="mt-2.5" />
             </div>
           </div>
         </div>

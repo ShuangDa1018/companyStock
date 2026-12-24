@@ -186,6 +186,7 @@ func findOrCreateGoogleUser(ctx context.Context, info *googleInfo) (u *User, cre
 		return u, false, nil
 	}
 	u = &User{Email: email, Name: strings.TrimSpace(info.Name), GoogleSub: info.Sub}
+	withSignupTrial(u, time.Now())
 	if err := store.createUser(ctx, u); err != nil {
 		return nil, false, err
 	}

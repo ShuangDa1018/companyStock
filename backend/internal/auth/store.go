@@ -34,6 +34,7 @@ type userStore interface {
 	userByGoogle(ctx context.Context, sub string) (*User, error)
 	createUser(ctx context.Context, u *User) error // 邮箱已存在时返回 errEmailTaken
 	setGoogle(ctx context.Context, id int64, sub string) error
+	setPassword(ctx context.Context, id int64, hash string) error // 同时删掉该用户所有会话
 	createSession(ctx context.Context, tokenHash string, userID int64, expires time.Time) error
 	sessionUser(ctx context.Context, tokenHash string) (int64, error) // 不存在或过期返回 0
 	deleteSession(ctx context.Context, tokenHash string) error
@@ -123,8 +124,8 @@ func (s *pgStore) createUser(ctx context.Context, u *User) error {
 		google = u.GoogleSub
 	}
 	err := s.pool.QueryRow(ctx,
-		`INSERT INTO users (email, name, password_hash, google_sub) VALUES ($1, $2, $3, $4) RETURNING id, created_at`,
-		u.Email, u.Name, u.PasswordHash, google,
+		`INSERT INTO users (email, name, password_hash, google_sub, member_until) VALUES ($1, $2, $3, $4, $5) RETURNING id, created_at`,
+		u.Email, u.Name, u.PasswordHash, google, u.MemberUntil,
 	).Scan(&u.ID, &u.CreatedAt)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -136,6 +137,21 @@ func (s *pgStore) createUser(ctx context.Context, u *User) error {
 func (s *pgStore) setGoogle(ctx context.Context, id int64, sub string) error {
 	_, err := s.pool.Exec(ctx, `UPDATE users SET google_sub = $2 WHERE id = $1`, id, sub)
 	return err
+}
+
+func (s *pgStore) setPassword(ctx context.Context, id int64, hash string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `UPDATE users SET password_hash = $2 WHERE id = $1`, id, hash); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, id); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *pgStore) createSession(ctx context.Context, tokenHash string, userID int64, expires time.Time) error {
@@ -222,6 +238,22 @@ func (s *memStore) setGoogle(_ context.Context, id int64, sub string) error {
 		return nil
 	}
 	return errors.New("no user " + strconv.FormatInt(id, 10))
+}
+
+func (s *memStore) setPassword(_ context.Context, id int64, hash string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u := s.users[id]
+	if u == nil {
+		return errors.New("no user " + strconv.FormatInt(id, 10))
+	}
+	u.PasswordHash = hash
+	for k, sess := range s.sessions {
+		if sess.userID == id {
+			delete(s.sessions, k)
+		}
+	}
+	return nil
 }
 
 func (s *memStore) createSession(_ context.Context, tokenHash string, userID int64, expires time.Time) error {

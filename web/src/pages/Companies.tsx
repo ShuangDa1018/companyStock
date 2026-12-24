@@ -11,6 +11,7 @@ import { isEn, t } from '../lib/i18n'
 import { MARKETS, type MarketId, useMarket } from '../lib/market'
 import { FEATURED } from '../lib/markets'
 import { sectorName } from '../lib/sectors'
+import { NEW_TAB } from '../lib/openCompany'
 
 /**
  * 公司栏的总览页：精选公司 + 行业涨跌（上一交易日）+ 行业热力图，市场跟随顶栏的市场选择（美股 / A 股）。
@@ -60,7 +61,7 @@ function FeaturedCompanies() {
         {featured.map((item) => {
           const quote = quoteOf(item.secid)
           return (
-            <Link key={item.secid} to={`/c/${item.secid}`} className="group no-underline">
+            <Link key={item.secid} to={`/c/${item.secid}`} {...NEW_TAB} className="group no-underline">
               <Card className="h-full transition-colors group-hover:bg-surface-secondary">
                 <Card.Content className="flex flex-col gap-3">
                   <div className="flex items-center gap-2.5">
@@ -331,7 +332,7 @@ function Tile({ item, rect, parent, sector }: { item: HeatItem; rect: Rect; pare
 
   return (
     <Link
-      to={`/c/${encodeURIComponent(item.secid)}`}
+      to={`/c/${encodeURIComponent(item.secid)}`} {...NEW_TAB}
       title={title}
       aria-label={title}
       className={`absolute flex flex-col items-center justify-center overflow-hidden border border-background text-center leading-tight no-underline transition-[filter] hover:z-10 hover:brightness-110 hover:outline-2 hover:outline-foreground ${tileClass(item.changePercent)}`}

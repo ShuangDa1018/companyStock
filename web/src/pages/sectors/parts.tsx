@@ -1,10 +1,11 @@
 import { Fragment } from 'react'
-import { Link, NavLink } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { type GicsNode, gicsPath, type Level } from '../../lib/gics'
 import { t } from '../../lib/i18n'
 import { useMarket } from '../../lib/market'
 import { pick, stockName, ticker } from '../../lib/stocks'
 import { type Theme, themePath } from '../../lib/themes'
+import { NEW_TAB } from '../../lib/openCompany'
 
 export type Crumb = { to?: string; label: string }
 
@@ -67,7 +68,7 @@ export function StockChips({ secids }: { secids: string[] }) {
       {secids.map((secid) => (
         <Link
           key={secid}
-          to={`/c/${encodeURIComponent(secid)}`}
+          to={`/c/${encodeURIComponent(secid)}`} {...NEW_TAB}
           className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs text-foreground no-underline transition-colors hover:border-accent/60 hover:text-accent"
         >
           <span className="num font-semibold">{ticker(secid)}</span>
@@ -75,6 +76,19 @@ export function StockChips({ secids }: { secids: string[] }) {
         </Link>
       ))}
     </div>
+  )
+}
+
+/** 投资主题卡片：名称、一句话说明、成分股代码；主题总览页和首页共用 */
+export function ThemeCard({ theme }: { theme: Theme }) {
+  return (
+    <Link to={themePath(theme)} className="panel group flex flex-col p-4 text-foreground no-underline hover:border-accent/60">
+      <h3 className="m-0 text-base font-semibold group-hover:text-accent">{pick(theme.name)}</h3>
+      <p className="m-0 mt-1 text-sm text-muted">{pick(theme.desc)}</p>
+      <div className="mt-auto pt-3">
+        <TickerList secids={theme.stocks} max={8} />
+      </div>
+    </Link>
   )
 }
 
@@ -86,7 +100,7 @@ export function TickerList({ secids, max = 6 }: { secids: string[]; max?: number
       {secids.slice(0, max).map((secid) => (
         <Link
           key={secid}
-          to={`/c/${encodeURIComponent(secid)}`}
+          to={`/c/${encodeURIComponent(secid)}`} {...NEW_TAB}
           title={stockName(secid)}
           className="num text-xs text-muted no-underline hover:text-accent"
         >
@@ -116,29 +130,6 @@ export function ThemePills({ themes }: { themes: Theme[] }) {
 }
 
 /** 总览页的两个标签：GICS 行业分类 / 投资主题 */
-export function Tabs() {
-  const tab = (to: string, label: string) => (
-    <NavLink
-      to={to}
-      end
-      className={({ isActive }) =>
-        [
-          '-mb-px border-b-2 px-1 pb-2 text-sm no-underline transition-colors',
-          isActive ? 'border-accent text-foreground' : 'border-transparent text-muted hover:text-foreground',
-        ].join(' ')
-      }
-    >
-      {label}
-    </NavLink>
-  )
-  return (
-    <div className="mt-5 flex gap-5 border-b border-separator">
-      {tab('/sectors', t('sectors.tab.gics'))}
-      {tab('/sectors/themes', t('sectors.tab.themes'))}
-    </div>
-  )
-}
-
 export function SectionTitle({ title, hint }: { title: string; hint?: string }) {
   return (
     <div className="mt-8 mb-3">
