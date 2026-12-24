@@ -4,7 +4,7 @@ import { type GicsNode, gicsPath, type Level } from '../../lib/gics'
 import { t } from '../../lib/i18n'
 import { useMarket } from '../../lib/market'
 import { pick, stockName, ticker } from '../../lib/stocks'
-import { type Theme, themePath } from '../../lib/themes'
+import { STAGE_LABEL, type Theme, themePath } from '../../lib/themes'
 import { NEW_TAB } from '../../lib/openCompany'
 
 export type Crumb = { to?: string; label: string }
@@ -83,7 +83,10 @@ export function StockChips({ secids }: { secids: string[] }) {
 export function ThemeCard({ theme }: { theme: Theme }) {
   return (
     <Link to={themePath(theme)} className="panel group flex flex-col p-4 text-foreground no-underline hover:border-accent/60">
-      <h3 className="m-0 text-base font-semibold group-hover:text-accent">{pick(theme.name)}</h3>
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="m-0 text-base font-semibold group-hover:text-accent">{pick(theme.name)}</h3>
+        <span className="shrink-0 rounded bg-accent/12 px-1.5 py-0.5 text-[11px] font-medium text-accent">{pick(STAGE_LABEL[theme.stage])}</span>
+      </div>
       <p className="m-0 mt-1 text-sm text-muted">{pick(theme.desc)}</p>
       <div className="mt-auto pt-3">
         <TickerList secids={theme.stocks} max={8} />

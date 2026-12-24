@@ -13,13 +13,13 @@ import { FEATURED, optionsPath, type Featured } from '../lib/markets'
 import { readRecent } from '../lib/recent'
 import { isEn, t } from '../lib/i18n'
 import { pick } from '../lib/stocks'
-import { THEME_GROUPS, THEMES } from '../lib/themes'
+import { findTheme, MAINLINES } from '../lib/themes'
 import { ThemeCard, UsOnlyNote } from './sectors/parts'
 import { NEW_TAB } from '../lib/openCompany'
 
-// 首页展示的投资主题：第一个主题分组（AI 产业链）
-const HOME_THEME_GROUP = THEME_GROUPS[0]
-const HOME_THEMES = THEMES.filter((theme) => theme.group === HOME_THEME_GROUP.id)
+// 首页展示的投资主题：第一条主线（AI 算力基建）的主链，不含旁支
+const HOME_THEME_GROUP = MAINLINES[0]
+const HOME_THEMES = HOME_THEME_GROUP.themes.flatMap((id) => findTheme(id) ?? [])
 
 export function Home() {
   useDocumentTitle(null)

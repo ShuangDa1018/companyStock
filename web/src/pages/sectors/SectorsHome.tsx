@@ -4,24 +4,35 @@ import { useDocumentTitle } from '../../hooks/misc'
 import {
   ALL_NODES,
   countBelow,
-  type GicsNode,
   gicsPath,
   type Level,
   lineage,
-  SECTOR_DESC,
   SECTORS,
   TOTALS,
 } from '../../lib/gics'
 import { t } from '../../lib/i18n'
 import { pick, type Text } from '../../lib/stocks'
-import { THEME_GROUPS, themePath, THEMES, themesForNode } from '../../lib/themes'
+import type { ChainLayer } from '../../lib/themeAnalysis'
+import {
+  CROSS_LINKS,
+  findTheme,
+  type Mainline,
+  mainlineColumns,
+  MAINLINES,
+  STAGE_LABEL,
+  type ThemeGroupId,
+  themePath,
+  THEMES,
+} from '../../lib/themes'
+import { ChainMap } from './ChainMap'
+import { SectorLane, StyleLegend } from './IndustryParts'
 import { GicsTree } from './GicsTree'
-import { Code, Disclaimer, LevelTag, SectionTitle, ThemeCard, ThemePills, UsOnlyNote } from './parts'
+import { Code, Disclaimer, LevelTag, SectionTitle, UsOnlyNote } from './parts'
 
 /**
  * 行业板块总览，两种视图，标题旁可互相切换：
- * /sectors       投资主题（默认），按主题分组
- * /sectors/gics  GICS 四级行业分类（11 → 25 → 74 → 163），一级行业卡片 + 可展开的完整分类树
+ * /sectors       投资主题（默认）：9 条主线的泳道全景图，按主线筛选
+ * /sectors/gics  GICS 四级行业分类（11 → 25 → 74 → 163）：行业全景（每个一级行业一行，按属性标色）+ 可展开的完整分类树
  * 只讲分类结构，不含行情与评分。
  */
 export default function SectorsHome() {
@@ -85,9 +96,11 @@ function GicsView() {
       <LevelStrip />
       <p className="m-0 mt-2 max-w-3xl text-xs text-muted">{t('sectors.gicsNote')}</p>
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <SectionTitle title={t('sectors.gicsMap')} hint={t('sectors.gicsMapHint')} />
+      <StyleLegend />
+      <div className="mt-3 divide-y divide-separator border-y border-separator">
         {SECTORS.map((sector) => (
-          <SectorCard key={sector.code} sector={sector} />
+          <SectorLane key={sector.code} sector={sector} />
         ))}
       </div>
 
@@ -154,64 +167,122 @@ function LevelStrip() {
   )
 }
 
-function SectorCard({ sector }: { sector: GicsNode }) {
-  const counts = countBelow(sector)
-  return (
-    <section className="panel flex flex-col p-4">
-      <Link to={gicsPath(sector)} className="group text-foreground no-underline">
-        <div className="flex items-baseline gap-2">
-          <Code code={sector.code} />
-          <h3 className="m-0 text-base font-semibold group-hover:text-accent">{pick(sector.name)}</h3>
-        </div>
-        <p className="m-0 mt-0.5 text-xs text-muted">{t('sectors.counts', countParams(counts))}</p>
-      </Link>
-      <p className="m-0 mt-2 text-sm text-muted">{pick(SECTOR_DESC[sector.code])}</p>
-      <ul className="m-0 mt-3 list-none space-y-1 p-0 text-sm">
-        {sector.children.map((group) => (
-          <li key={group.code} className="flex items-baseline gap-2">
-            <Code code={group.code} />
-            <Link to={gicsPath(group)} className="text-foreground no-underline hover:text-accent">
-              {pick(group.name)}
-            </Link>
-          </li>
-        ))}
-      </ul>
-      <SectorThemes sector={sector} />
-    </section>
-  )
-}
-
-function SectorThemes({ sector }: { sector: GicsNode }) {
-  const themes = themesForNode(sector)
-  if (!themes.length) return null
-  return (
-    <div className="mt-auto pt-3">
-      <div className="border-t border-separator pt-3">
-        <ThemePills themes={themes} />
-      </div>
-    </div>
-  )
-}
-
+/**
+ * 投资主题视图：9 条主线泳道。每条主线一行：左边是主线名和一句话逻辑，右边是主线里的主题按上下游排成的小链路图。
+ * 悬停一个主题：同一主线里高亮它的上下游；其他主线里和它有联系的主题（CROSS_LINKS）亮起并标出关系，其余变淡。
+ * 顶部标签按主线筛选（只看这一行）。
+ */
 function ThemesView() {
+  const [only, setOnly] = useState<ThemeGroupId | null>(null)
+  const [hovered, setHovered] = useState<string | null>(null)
+
+  // 和悬停主题有跨主线联系的主题 → 标签文字
+  const partners = useMemo(() => {
+    const map = new Map<string, string>()
+    if (!hovered) return map
+    for (const [from, to, label] of CROSS_LINKS) {
+      if (from === hovered) map.set(to, `${t('sectors.map.downstream')} · ${pick(label)}`)
+      if (to === hovered) map.set(from, `${t('sectors.map.upstream')} · ${pick(label)}`)
+    }
+    return map
+  }, [hovered])
+  const focus = useMemo(() => (hovered && partners.size ? new Set([hovered, ...partners.keys()]) : null), [hovered, partners])
+  const lines = only ? MAINLINES.filter((line) => line.id === only) : MAINLINES
+
   return (
     <>
-      <p className="m-0 mt-4 max-w-3xl text-sm text-muted">{t('sectors.themesIntro', { count: THEMES.length })}</p>
-      {THEME_GROUPS.map((group) => {
-        const list = THEMES.filter((theme) => theme.group === group.id)
-        if (!list.length) return null
-        return (
-          <section key={group.id}>
-            <SectionTitle title={pick(group.name)} />
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {list.map((theme) => (
-                <ThemeCard key={theme.id} theme={theme} />
-              ))}
-            </div>
-          </section>
-        )
-      })}
+      <p className="m-0 mt-4 max-w-3xl text-sm text-muted">{t('sectors.themesIntro', { lines: MAINLINES.length, count: THEMES.length })}</p>
+
+      <div className="mt-4 flex flex-wrap gap-1.5" role="group" aria-label={t('sectors.map.filter')}>
+        {[null, ...MAINLINES.map((line) => line.id)].map((id) => {
+          const on = only === id
+          const name = id ? pick(MAINLINES.find((line) => line.id === id)!.name) : t('sectors.map.all')
+          return (
+            <button
+              key={id ?? 'all'}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setOnly(on ? null : id)}
+              className={`cursor-pointer rounded-full border px-3 py-1 text-xs transition-colors ${
+                on ? 'border-accent bg-accent/12 text-accent' : 'border-border bg-transparent text-muted hover:border-accent/60 hover:text-foreground'
+              }`}
+            >
+              {name}
+            </button>
+          )
+        })}
+      </div>
+
+      <SectionTitle title={t('sectors.map.title')} hint={t('sectors.map.hint')} />
+      <p className="m-0 -mt-1 mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+        {(['early', 'scaling', 'mature'] as const).map((stage) => (
+          <span key={stage}>
+            <span className="font-medium text-accent">{pick(STAGE_LABEL[stage])}</span> {t(`sectors.stage.${stage}`)}
+          </span>
+        ))}
+      </p>
+      <div className="divide-y divide-separator border-y border-separator">
+        {lines.map((line) => (
+          <Lane key={line.id} line={line} index={MAINLINES.indexOf(line)} focus={focus} badges={partners} onHover={setHovered} />
+        ))}
+      </div>
     </>
+  )
+}
+
+/** 一条主线的泳道 */
+function Lane({
+  line,
+  index,
+  focus,
+  badges,
+  onHover,
+}: {
+  line: Mainline
+  index: number
+  focus: Set<string> | null
+  badges: Map<string, string>
+  onHover: (id: string | null) => void
+}) {
+  const layers = useMemo<ChainLayer[]>(
+    () =>
+      mainlineColumns(line).map((ids) => ({
+        name: { zh: '', en: '' },
+        nodes: ids.map((id) => {
+          const theme = findTheme(id)!
+          return { id, label: theme.name, tag: STAGE_LABEL[theme.stage], role: theme.driver, to: themePath(theme) }
+        }),
+      })),
+    [line],
+  )
+  const edges = useMemo(() => line.flow.map(([from, to, label]) => ({ from, to, label })), [line])
+  const branch = (line.branch ?? []).flatMap((id) => findTheme(id) ?? [])
+
+  return (
+    <section className="grid gap-x-8 gap-y-3 py-5 lg:grid-cols-[13rem_minmax(0,1fr)]">
+      <div>
+        <div className="num text-xs font-semibold text-accent">{String(index + 1).padStart(2, '0')}</div>
+        <h3 className="m-0 mt-0.5 text-base font-semibold">{pick(line.name)}</h3>
+        <p className="m-0 mt-1.5 text-xs leading-relaxed text-muted">{pick(line.thesis)}</p>
+        {branch.length ? (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+            {t('sectors.map.branch')}
+            {branch.map((theme) => (
+              <Link
+                key={theme.id}
+                to={themePath(theme)}
+                className="rounded-full border border-dashed border-border px-2 py-0.5 text-foreground no-underline hover:border-accent/60 hover:text-accent"
+              >
+                {pick(theme.name)} · {pick(STAGE_LABEL[theme.stage])}
+              </Link>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <div className="min-w-0">
+        <ChainMap layers={layers} edges={edges} focus={focus} badges={badges} onActiveChange={onHover} compact colWidth={176} />
+      </div>
+    </section>
   )
 }
 
@@ -237,7 +308,7 @@ function SearchResults({ q }: { q: string }) {
         level: 'theme' as const,
         to: themePath(theme),
         name: theme.name,
-        path: pick(THEME_GROUPS.find((g) => g.id === theme.group)!.name),
+        path: pick(MAINLINES.find((line) => line.id === theme.group)!.name),
       })),
     ]
     return all.filter((hit) => hit.code?.startsWith(q) || norm(hit.name.zh).includes(q) || norm(hit.name.en).includes(q))

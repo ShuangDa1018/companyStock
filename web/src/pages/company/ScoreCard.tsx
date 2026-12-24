@@ -1,5 +1,5 @@
 import { Card, Chip } from '@heroui/react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Company } from '../../../shared/types'
 import { useAuth } from '../../lib/auth'
@@ -12,9 +12,28 @@ import { GiftNote } from '../../components/GiftNote'
 
 const TONE = { good: 'success', mid: 'warning', bad: 'danger' } as const
 
-/** 侧栏评分卡：总分、结论（点击看各档含义）、六项分数画成六边形雷达图（点顶点或下方条目看评分依据）。 */
+/** 评分依据自动轮播的间隔 */
+const ROTATE_MS = 4000
+
+/**
+ * 侧栏评分卡：总分、结论（点击看各档含义）、六项分数画成六边形雷达图。
+ * 悬停（或点击）雷达图标签、下方条目即切换评分依据；鼠标不在卡片上时每 4 秒自动轮播到下一项，
+ * 鼠标移入或键盘聚焦时暂停。系统开了“减少动态效果”就不自动轮播。
+ */
 export function ScoreCard({ result, company }: { result: ScoreResult; company: Company }) {
-  const [open, setOpen] = useState<string | null>(null)
+  const ids = result.factors.map((factor) => factor.id)
+  const [open, setOpen] = useState<string | null>(ids[0] ?? null)
+  const [paused, setPaused] = useState(false)
+  const idKey = ids.join(',')
+  useEffect(() => {
+    const list = idKey ? idKey.split(',') : []
+    if (paused || list.length < 2) return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const timer = setInterval(() => {
+      setOpen((current) => list[(list.indexOf(current ?? '') + 1) % list.length])
+    }, ROTATE_MS)
+    return () => clearInterval(timer)
+  }, [paused, idKey])
   const active = result.factors.filter((factor) => factor.score != null).length
   const basis = [
     company.reportName ? t('company.scoreCard.report', { reportName: reportNameText(company.reportName) ?? company.reportName }) : '',
@@ -24,7 +43,14 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
     .join(' · ')
 
   return (
-    <Card>
+    <Card
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false)
+      }}
+    >
       <Card.Header className="flex flex-row items-center justify-between gap-3">
         <p className="m-0 flex items-baseline gap-2.5">
           <span className="text-sm font-medium">{t('company.scoreCard.buyScore')}</span>
@@ -41,7 +67,7 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
         <Radar
           axes={result.factors.map((factor) => ({ id: factor.id, label: factor.name, score: factor.score }))}
           active={open}
-          onSelect={(id) => setOpen(open === id ? null : id)}
+          onSelect={setOpen}
         />
         <ul className="m-0 grid list-none grid-cols-2 gap-1 p-0">
           {result.factors.map((factor) => {
@@ -52,7 +78,9 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
                 <button
                   type="button"
                   aria-expanded={on}
-                  onClick={() => setOpen(on ? null : factor.id)}
+                  onMouseEnter={() => setOpen(factor.id)}
+                  onFocus={() => setOpen(factor.id)}
+                  onClick={() => setOpen(factor.id)}
                   className={`flex w-full cursor-pointer items-baseline justify-between gap-2 rounded-md border-0 bg-transparent px-2 py-1 text-left text-sm text-foreground transition-colors hover:bg-surface-secondary ${on ? 'bg-surface-secondary' : ''}`}
                   title={
                     factor.score == null
@@ -67,35 +95,44 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
             )
           })}
         </ul>
-        {(() => {
-          const factor = result.factors.find((item) => item.id === open)
-          if (!factor) return null
-          const weight = effectiveWeight(result.factors, factor.id)
-          const anchor = factor.score == null ? null : `#${FACTOR_ANCHOR[factor.id] ?? factor.id}`
-          return (
-            <div role="note" className="rounded-lg border border-border bg-surface-secondary p-3 text-xs leading-relaxed text-foreground/85">
-              <p className="m-0 mb-1 flex items-baseline justify-between gap-2 font-medium text-foreground">
-                <span>
-                  {factor.name}
-                  {factor.score != null ? (
-                    <span className="num ml-2 text-muted">{t('company.scoreCard.pts', { score: factor.score })}</span>
-                  ) : null}
-                </span>
-                <span className="text-[11px] font-normal text-muted">
-                  {factor.score == null
-                    ? t('company.scoreCard.notScored')
-                    : t('company.scoreCard.weight', { weight: Math.round(weight * 100) })}
-                </span>
-              </p>
-              <p className="m-0">{factor.note}</p>
-              {anchor ? (
-                <a href={anchor} className="mt-2 inline-block text-link no-underline hover:underline">
-                  {t('company.scoreCard.seeDataReport')}
-                </a>
-              ) : null}
-            </div>
-          )
-        })()}
+        {/* 所有依据叠在同一格里、只显示当前这项：高度取最长的一项，切换时卡片不跳动 */}
+        <div className="grid">
+          {result.factors.map((factor) => {
+            const weight = effectiveWeight(result.factors, factor.id)
+            const anchor = factor.score == null ? null : `#${FACTOR_ANCHOR[factor.id] ?? factor.id}`
+            const on = open === factor.id
+            return (
+              <div
+                key={factor.id}
+                role="note"
+                aria-hidden={!on}
+                className={`rounded-lg border border-border bg-surface-secondary p-3 text-xs leading-relaxed text-foreground/85 transition-opacity duration-300 [grid-area:1/1] ${
+                  on ? 'opacity-100' : 'invisible opacity-0'
+                }`}
+              >
+                <p className="m-0 mb-1 flex items-baseline justify-between gap-2 font-medium text-foreground">
+                  <span>
+                    {factor.name}
+                    {factor.score != null ? (
+                      <span className="num ml-2 text-muted">{t('company.scoreCard.pts', { score: factor.score })}</span>
+                    ) : null}
+                  </span>
+                  <span className="text-[11px] font-normal text-muted">
+                    {factor.score == null
+                      ? t('company.scoreCard.notScored')
+                      : t('company.scoreCard.weight', { weight: Math.round(weight * 100) })}
+                  </span>
+                </p>
+                <p className="m-0">{factor.note}</p>
+                {anchor ? (
+                  <a href={anchor} tabIndex={on ? undefined : -1} className="mt-2 inline-block text-link no-underline hover:underline">
+                    {t('company.scoreCard.seeDataReport')}
+                  </a>
+                ) : null}
+              </div>
+            )
+          })}
+        </div>
         <p className="m-0 text-[11px] leading-relaxed text-muted">
           {t('company.scoreCard.itemsScoredHoverOr', { active, length: result.factors.length, value: basis ? ` · ${basis}` : '' })}{' '}
           <Link to="/method" className="text-link no-underline hover:underline">
@@ -202,6 +239,7 @@ function Radar({
           <g
             key={axis.id}
             onClick={onSelect ? () => onSelect(axis.id) : undefined}
+            onMouseEnter={onSelect ? () => onSelect(axis.id) : undefined}
             className={onSelect ? 'cursor-pointer' : undefined}
             role={onSelect ? 'button' : undefined}
             aria-label={onSelect ? `${axis.label} ${axis.score ?? '—'}` : undefined}
