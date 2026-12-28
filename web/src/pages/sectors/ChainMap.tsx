@@ -1,14 +1,18 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { t } from '../../lib/i18n'
 import { NEW_TAB } from '../../lib/openCompany'
 import { pick, stockName, ticker } from '../../lib/stocks'
-import type { ChainEdge, ChainLayer } from '../../lib/themeAnalysis'
+import type { ChainEdge, ChainLayer, ChainNode, SupplyLevel } from '../../lib/themeAnalysis'
 import { findNode, gicsPath } from '../../lib/gics'
 import { findTheme, themePath } from '../../lib/themes'
 
-/** 列间距（gap-x-12 = 48px），绕行的边走在这条空隙里 */
-const GAP = 48
+/** 列间距：紧凑图 48px；普通图 72px，留出位置放连线上的文字。绕行的边也走在这条空隙里 */
+const GAP_COMPACT = 48
+const GAP = 64
+/** 连线文字之间至少隔开的高度，防止几条边的文字叠在一起 */
+const LABEL_STEP = 20
 /** 绕到底部的边之间的垂直间距 */
 const LANE = 10
 
@@ -32,12 +36,21 @@ function roundedPath(points: [number, number][], r = 8): string {
   return d + ` L${lx} ${ly}`
 }
 
-type Box = { left: number; right: number; top: number; bottom: number; cy: number; cx: number }
+type Box = {
+  left: number
+  right: number
+  top: number
+  bottom: number
+  cy: number
+  cx: number
+}
 
 /**
  * 产业链拓扑图：layers 从左到右排成几列，节点是卡片，edges 用 SVG 曲线连起来。
  * 相邻两列之间的边画成平滑曲线；跨列或向左的“反向”边沿列间空隙绕到所有卡片下方再上来，不压卡片，反向边用虚线。
- * 悬停（或点按）一个节点：高亮它和直接相连的节点、显示连线上的说明，其余变淡。
+ * 悬停（或点按）一个节点：高亮它和直接相连的节点、显示连线上的说明，其余变淡；
+ * 节点或连线带 detail（公司产业链）时，旁边浮出详情卡：具体产品、金额，以及和上下游各是什么关系。
+ * 连线文字画在卡片上层，不会被卡片挡住。
  * 窄屏时横向滚动，不把列挤成一条。
  */
 export function ChainMap({
@@ -72,8 +85,15 @@ export function ChainMap({
     onActiveChange?.(id)
   }
 
+  const gap = compact ? GAP_COMPACT : GAP
   const column = new Map<string, number>()
-  layers.forEach((layer, i) => layer.nodes.forEach((node) => column.set(node.id, i)))
+  const nodeById = new Map<string, ChainNode>()
+  layers.forEach((layer, i) =>
+    layer.nodes.forEach((node) => {
+      column.set(node.id, i)
+      nodeById.set(node.id, node)
+    }),
+  )
 
   useLayoutEffect(() => {
     const el = wrap.current
@@ -85,7 +105,14 @@ export function ChainMap({
         const r = node.getBoundingClientRect()
         const left = r.left - base.left
         const top = r.top - base.top
-        next[id] = { left, right: left + r.width, top, bottom: top + r.height, cy: top + r.height / 2, cx: left + r.width / 2 }
+        next[id] = {
+          left,
+          right: left + r.width,
+          top,
+          bottom: top + r.height,
+          cy: top + r.height / 2,
+          cx: left + r.width / 2,
+        }
       })
       setBoxes(next)
       setSize({ w: base.width, h: base.height })
@@ -108,9 +135,18 @@ export function ChainMap({
     }
   }
 
+  const labels: EdgeLabel[] = []
+
   return (
     <div className="overflow-x-auto pb-1">
-      <div ref={wrap} className="relative" style={{ minWidth: colWidth ? layers.length * colWidth + (layers.length - 1) * GAP : layers.length * (compact ? 170 : 200) }} onMouseLeave={() => setActive(null)}>
+      <div
+        ref={wrap}
+        className="relative"
+        style={{
+          minWidth: colWidth ? layers.length * colWidth + (layers.length - 1) * gap : layers.length * 170 + (layers.length - 1) * gap,
+        }}
+        onMouseLeave={() => setActive(null)}
+      >
         <svg className="pointer-events-none absolute inset-0" width={size.w} height={size.h} aria-hidden>
           <defs>
             {(['idle', 'on'] as const).map((kind) => (
@@ -149,9 +185,9 @@ export function ChainMap({
               const y = floor + 16 + lane * LANE
               const right = cb >= ca
               const x1 = right ? a.right : a.left
-              const xa = x1 + (right ? 1 : -1) * (GAP / 2 - 4 + lane * 3)
+              const xa = x1 + (right ? 1 : -1) * (gap / 2 - 4 + lane * 3)
               const x2 = right ? b.left - 2 : b.right + 2
-              const xb = x2 + (right ? -1 : 1) * (GAP / 2 - 4 + lane * 3)
+              const xb = x2 + (right ? -1 : 1) * (gap / 2 - 4 + lane * 3)
               d = roundedPath([
                 [x1, a.cy],
                 [xa, a.cy],
@@ -164,6 +200,13 @@ export function ChainMap({
             }
             const on = active != null && (edge.from === active || edge.to === active)
             const dim = active != null ? !on : focus != null && !(focus.has(edge.from) && focus.has(edge.to))
+            if (on && edge.label)
+              labels.push({
+                key: `${edge.from}-${edge.to}`,
+                x: mid[0],
+                y: mid[1],
+                text: pick(edge.label),
+              })
             return (
               <g key={`${edge.from}-${edge.to}`} className={`transition-opacity duration-200 ${dim ? 'opacity-15' : 'opacity-100'}`}>
                 <path
@@ -174,30 +217,22 @@ export function ChainMap({
                   strokeDasharray={forward ? undefined : '5 4'}
                   markerEnd={`url(#chain-arrow-${on ? 'on' : 'idle'})`}
                 />
-                {on && edge.label ? (
-                  <text
-                    x={mid[0]}
-                    y={mid[1] - 5}
-                    textAnchor="middle"
-                    paintOrder="stroke"
-                    strokeWidth={4}
-                    className="fill-accent stroke-surface text-[11px] font-medium"
-                  >
-                    {pick(edge.label)}
-                  </text>
-                ) : null}
               </g>
             )
           })}
         </svg>
 
         <div
-          className="relative grid gap-x-12"
-          style={{ gridTemplateColumns: `repeat(${layers.length}, ${colWidth ? `${colWidth}px` : 'minmax(0, 1fr)'})`, paddingBottom: detours.length ? 28 + detours.length * LANE : 8 }}
+          className="relative grid"
+          style={{
+            columnGap: gap,
+            gridTemplateColumns: `repeat(${layers.length}, ${colWidth ? `${colWidth}px` : 'minmax(0, 1fr)'})`,
+            paddingBottom: detours.length ? 28 + detours.length * LANE : 8,
+          }}
         >
           {layers.map((layer, i) => (
             <div key={i} className="flex flex-col">
-              {pick(layer.name) ? <div className="mb-2 text-xs font-medium text-muted">{pick(layer.name)}</div> : null}
+              {pick(layer.name) ? <div className={`mb-2 text-xs font-medium ${layer.self ? 'text-accent' : 'text-muted'}`}>{pick(layer.name)}</div> : null}
               <div className={`flex flex-1 flex-col justify-center ${compact ? 'gap-2' : 'gap-3'}`}>
                 {layer.nodes.map((node) => {
                   const theme = node.theme ? findTheme(node.theme) : undefined
@@ -212,16 +247,20 @@ export function ChainMap({
                     onMouseEnter: () => setActive(node.id),
                     className: `panel relative block ${compact ? 'px-3 py-2' : 'p-3'} text-foreground no-underline transition-[opacity,border-color] duration-200 ${
                       on || badges?.has(node.id) ? 'border-accent/70' : ''
-                    } ${dim ? 'opacity-35' : 'opacity-100'} ${node.to ? 'cursor-pointer hover:text-accent' : 'cursor-default'}`,
+                    } ${dim ? 'opacity-35' : 'opacity-100'} ${node.to ? 'cursor-pointer hover:text-accent' : node.detail ? 'cursor-help' : 'cursor-default'}`,
                   }
                   const body = (
                     <>
-                      <div className="text-sm font-semibold leading-snug">{pick(node.label)}</div>
+                      <div className="flex items-start justify-between gap-1.5">
+                        <div className="text-sm font-semibold leading-snug">{pick(node.label)}</div>
+                        {node.supply && node.supply.level !== 'balanced' ? <SupplyChip level={node.supply.level} /> : null}
+                      </div>
                       {node.tag ? <div className="mt-0.5 text-[11px] font-medium text-accent">{pick(node.tag)}</div> : null}
                       {badges?.get(node.id) ? (
                         <div className="mt-1 inline-block rounded bg-accent/12 px-1.5 py-px text-[11px] font-medium text-accent">{badges.get(node.id)}</div>
                       ) : null}
                       {node.role ? <div className="mt-0.5 text-xs leading-snug text-muted">{pick(node.role)}</div> : null}
+                      {node.revenueShare ? <ShareBar share={node.revenueShare} compact /> : null}
                       {node.stocks?.length && !node.to ? (
                         <div className="mt-2 flex flex-wrap gap-1">
                           {node.stocks.map((secid) => (
@@ -239,7 +278,9 @@ export function ChainMap({
                       ) : null}
                       {industry && !node.to ? (
                         <Link to={gicsPath(industry)} className="mt-1.5 block text-[11px] text-link no-underline hover:underline">
-                          {t('sectors.ai.seeIndustry', { name: pick(industry.name) })}
+                          {t('sectors.ai.seeIndustry', {
+                            name: pick(industry.name),
+                          })}
                         </Link>
                       ) : null}
                       {theme && !node.to ? (
@@ -264,7 +305,244 @@ export function ChainMap({
             </div>
           ))}
         </div>
+
+        {/* 连线文字：画在卡片上层；同一条空隙里的几段文字按高度错开，不互相压住 */}
+        <div className="pointer-events-none absolute inset-0 z-10" aria-hidden>
+          {spread(labels).map((label) => (
+            <span
+              key={label.key}
+              data-chain-label
+              className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded border border-accent/40 bg-surface px-1.5 py-px text-[11px] font-medium leading-4 text-accent shadow-sm"
+              style={{ left: label.x, top: label.y }}
+            >
+              {label.text}
+            </span>
+          ))}
+        </div>
+      </div>
+      {active ? (
+        <DetailCard area={wrap.current ?? undefined} anchor={nodeEls.current.get(active)} node={nodeById.get(active)} edges={edges} nodeById={nodeById} />
+      ) : null}
+    </div>
+  )
+}
+
+/** 占营收百分比：数字加一条进度条；compact 用在图上的卡片里 */
+function ShareBar({ share, compact }: { share: NonNullable<ChainNode['revenueShare']>; compact?: boolean }) {
+  const pct = Math.round(share.pct * 10) / 10
+  const shown = share.pct < 0.1 ? '<0.1' : String(pct)
+  return (
+    <div className={compact ? 'mt-1.5' : 'mt-2.5 rounded-lg bg-accent/8 px-2.5 py-2'}>
+      <div className="flex items-baseline gap-1.5">
+        <span className={`num font-semibold text-accent ${compact ? 'text-[13px]' : 'text-xl leading-none'}`}>{shown}%</span>
+        <span className={`text-muted ${compact ? 'text-[11px]' : 'text-xs'}`}>
+          {t('sectors.share.label')}
+          {compact ? '' : ` · ${pick(share.period)}`}
+        </span>
+      </div>
+      <div className={`overflow-hidden rounded-full bg-border/70 ${compact ? 'mt-1 h-1' : 'mt-1.5 h-1.5'}`}>
+        <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, Math.max(2, pct))}%` }} />
       </div>
     </div>
+  )
+}
+
+/** 金额类的行在详情卡里加粗高亮 */
+const MONEY_LABEL = /金额|收入|营收|采购|合同|revenue|sales|spend|contract/i
+
+/** 供需状态的颜色：紧缺红、偏紧橙、平衡灰、过剩蓝 */
+const SUPPLY_TONE: Record<SupplyLevel, string> = {
+  shortage: 'border-danger/50 bg-danger/12 text-danger',
+  tight: 'border-warning/50 bg-warning/12 text-warning',
+  balanced: 'border-border text-muted',
+  surplus: 'border-accent/40 bg-accent/10 text-accent',
+}
+
+function SupplyChip({ level }: { level: SupplyLevel }) {
+  return (
+    <span className={`inline-block shrink-0 whitespace-nowrap rounded border px-1.5 py-px text-[10.5px] font-medium leading-4 ${SUPPLY_TONE[level]}`}>
+      {t(`sectors.supply.${level}`)}
+    </span>
+  )
+}
+
+type EdgeLabel = { key: string; x: number; y: number; text: string }
+
+/** 按横坐标分组（同一条列间空隙），组内按纵坐标排开，相邻两段至少隔 LABEL_STEP */
+function spread(labels: EdgeLabel[]): EdgeLabel[] {
+  const groups = new Map<number, EdgeLabel[]>()
+  for (const label of labels) {
+    const key = Math.round(label.x / 40)
+    groups.set(key, [...(groups.get(key) ?? []), label])
+  }
+  const out: EdgeLabel[] = []
+  for (const group of groups.values()) {
+    group.sort((a, b) => a.y - b.y)
+    let last = -Infinity
+    for (const label of group) {
+      const y = Math.max(label.y, last + LABEL_STEP)
+      out.push({ ...label, y })
+      last = y
+    }
+  }
+  return out
+}
+
+/**
+ * 悬停节点的详情卡：节点的 detail，加上它每条连线的说明（和谁、是什么关系、多大规模）。
+ * 挂到 body 上用固定定位，不被图的横向滚动容器裁掉；优先放在节点右边，放不下放左边，再不行放下面。
+ */
+function DetailCard({
+  area,
+  anchor,
+  node,
+  edges,
+  nodeById,
+}: {
+  /** 整张图的容器：用来找连线文字的位置，弹框尽量不压住它们 */
+  area?: HTMLElement
+  anchor?: HTMLElement
+  node?: ChainNode
+  edges: ChainEdge[]
+  nodeById: Map<string, ChainNode>
+}) {
+  const card = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
+  // 从节点连到弹框的引线（视口坐标）：弹框离节点较远（比如放到边栏上）时也看得出它属于哪个节点
+  const [lead, setLead] = useState<{
+    x1: number
+    y1: number
+    x2: number
+    y2: number
+  } | null>(null)
+  const links = node ? edges.filter((edge) => (edge.from === node.id || edge.to === node.id) && (edge.detail || edge.label)) : []
+  const hasDetail = node != null && (node.detail != null || (node.facts?.length ?? 0) > 0 || links.some((edge) => edge.detail))
+
+  useLayoutEffect(() => {
+    if (!hasDetail || !anchor) return
+    const place = () => {
+      const el = card.current
+      if (!el) return
+      const r = anchor.getBoundingClientRect()
+      const w = el.offsetWidth
+      const h = el.offsetHeight
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      const clamp = (left: number, top: number) => ({
+        left: Math.min(Math.max(8, left), vw - w - 8),
+        top: Math.min(Math.max(8, top), vh - h - 8),
+      })
+      // 候选位置按偏好排：整张图右侧 / 左侧（压在边栏上，不挡图）、节点右边、左边、整张图下方、节点上方。
+      // 先比压住的连线文字，再比压住图的面积，都一样时取靠前的
+      const map = area?.getBoundingClientRect()
+      const candidates = [
+        ...(map ? [clamp(map.right + 12, r.top), clamp(map.left - 12 - w, r.top)] : []),
+        clamp(r.right + 12, r.top),
+        clamp(r.left - 12 - w, r.top),
+        ...(map ? [clamp(r.left, map.bottom + 8)] : []),
+        clamp(r.left, r.top - 8 - h),
+      ].filter((c) => c.left + w <= r.left - 4 || c.left >= r.right + 4 || c.top + h <= r.top - 4 || c.top >= r.bottom + 4)
+      const labels = area ? [...area.querySelectorAll<HTMLElement>('[data-chain-label]')].map((x) => x.getBoundingClientRect()) : []
+      const overlap = (c: { left: number; top: number }, b: { left: number; right: number; top: number; bottom: number }) => {
+        const x = Math.min(c.left + w, b.right) - Math.max(c.left, b.left)
+        const y = Math.min(c.top + h, b.bottom) - Math.max(c.top, b.top)
+        return x > 0 && y > 0 ? x * y : 0
+      }
+      const covered = (c: { left: number; top: number }) => labels.reduce((sum, b) => sum + overlap(c, b), 0) * 1000 + (map ? overlap(c, map) : 0)
+      let best = candidates[0] ?? clamp(r.left, r.bottom + 8)
+      let bestCover = Infinity
+      for (const c of candidates) {
+        const cover = covered(c)
+        if (cover < bestCover - 1) {
+          best = c
+          bestCover = cover
+        }
+      }
+      const { left, top } = best
+      setPos({ left, top })
+      const toRight = left >= r.right
+      const toLeft = left + w <= r.left
+      if (toRight || toLeft) {
+        const y1 = r.top + Math.min(24, r.height / 2)
+        setLead({
+          x1: toRight ? r.right : r.left,
+          y1,
+          x2: toRight ? left : left + w,
+          y2: Math.min(Math.max(y1, top + 16), top + h - 16),
+        })
+      } else setLead(null)
+    }
+    place()
+    window.addEventListener('scroll', place, true)
+    window.addEventListener('resize', place)
+    return () => {
+      window.removeEventListener('scroll', place, true)
+      window.removeEventListener('resize', place)
+    }
+  }, [anchor, area, node, hasDetail])
+
+  if (!hasDetail || !node) return null
+  return createPortal(
+    <>
+      {pos && lead ? (
+        <svg className="pointer-events-none fixed inset-0 z-40 h-full w-full" aria-hidden>
+          <path
+            d={`M${lead.x1},${lead.y1} C${(lead.x1 + lead.x2) / 2},${lead.y1} ${(lead.x1 + lead.x2) / 2},${lead.y2} ${lead.x2},${lead.y2}`}
+            className="fill-none stroke-accent"
+            strokeWidth={1.5}
+            strokeDasharray="4 3"
+          />
+          <circle cx={lead.x1} cy={lead.y1} r={3.5} className="fill-accent" />
+        </svg>
+      ) : null}
+      <div
+        ref={card}
+        role="tooltip"
+        className="pointer-events-none fixed z-50 w-[360px] max-w-[calc(100vw-16px)] rounded-xl border border-accent/70 bg-surface p-3.5 text-foreground shadow-[0_0_0_1px_rgb(41_98_255/0.35),0_0_18px_2px_rgb(41_98_255/0.45),0_0_42px_6px_rgb(41_98_255/0.2)]"
+        style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0 }}
+      >
+        <div className="text-sm font-semibold">{pick(node.label)}</div>
+        {node.role ? <div className="mt-0.5 text-xs text-muted">{pick(node.role)}</div> : null}
+        {node.revenueShare ? <ShareBar share={node.revenueShare} /> : null}
+        {node.facts?.length ? (
+          <dl className="m-0 mt-2.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[12.5px] leading-snug">
+            {node.facts.map((fact, i) => (
+              <div key={i} className="contents">
+                <dt className="whitespace-nowrap text-muted">{pick(fact.label)}</dt>
+                <dd className={`m-0 ${MONEY_LABEL.test(fact.label.zh + ' ' + fact.label.en) ? 'font-semibold text-accent' : 'font-medium'}`}>
+                  {pick(fact.value)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+        {node.supply ? (
+          <div className="mt-2.5 flex items-start gap-2 rounded-lg border border-border px-2.5 py-2 text-xs leading-relaxed">
+            <SupplyChip level={node.supply.level} />
+            <span>{pick(node.supply.note)}</span>
+          </div>
+        ) : null}
+        {node.detail ? <p className="m-0 mt-2.5 text-[12.5px] leading-relaxed text-muted">{pick(node.detail)}</p> : null}
+        {links.length ? (
+          <ul className="m-0 mt-3 list-none space-y-2 border-t border-border p-0 pt-2.5">
+            {links.map((edge) => {
+              const out = edge.from === node.id
+              const other = nodeById.get(out ? edge.to : edge.from)
+              return (
+                <li key={`${edge.from}-${edge.to}`} className="text-xs leading-relaxed">
+                  <div className="font-medium">
+                    <span className="text-muted">{out ? '→ ' : '← '}</span>
+                    {other ? pick(other.label) : ''}
+                    {edge.label ? <span className="text-accent"> · {pick(edge.label)}</span> : null}
+                  </div>
+                  {edge.detail ? <div className="text-muted">{pick(edge.detail)}</div> : null}
+                </li>
+              )
+            })}
+          </ul>
+        ) : null}
+      </div>
+    </>,
+    document.body,
   )
 }

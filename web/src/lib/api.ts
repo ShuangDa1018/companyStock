@@ -125,6 +125,7 @@ export const api = {
   search: (q: string) => `/api/search?q=${encodeURIComponent(q)}`,
   quotes: (secids: string[]) => `/api/quotes?secids=${secids.map(encodeURIComponent).join(',')}`,
   company: (secid: string) => `/api/company?secid=${encodeURIComponent(secid)}`,
+  chain: (secid: string) => `/api/chain?secid=${encodeURIComponent(secid)}`,
   insight: (secid: string) => `/api/insight?secid=${encodeURIComponent(secid)}`,
   news: (secid: string, lang: 'zh' | 'en' = 'zh') =>
     `/api/news?secid=${encodeURIComponent(secid)}${lang === 'en' ? '&lang=en' : ''}`,

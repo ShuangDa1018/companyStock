@@ -6,16 +6,16 @@ import { SectionTitle } from './parts'
 
 /** 投资主题和 GICS 行业共用的 AI 分析视图 */
 
-/** 4 列固定的产业链：上游 / 核心环节 / 下游与渠道 / 需求方；空列不画 */
-function chainLayers(analysis: ThemeAnalysis): ChainLayer[] {
-  return CHAIN_COLUMNS.filter((key) => analysis.chain[key].length).map((key) => ({
-    name: { zh: t(`sectors.chain.${key}`), en: t(`sectors.chain.${key}`) },
-    nodes: analysis.chain[key],
-  }))
+/** 4 列固定的产业链：上游 / 核心环节 / 下游与渠道 / 需求方；空列不画。公司页的核心列就是本公司，标出名字 */
+function chainLayers(analysis: ThemeAnalysis, self?: string): ChainLayer[] {
+  return CHAIN_COLUMNS.filter((key) => analysis.chain[key].length).map((key) => {
+    const name = key === 'core' && self ? t('company.chain.self', { name: self }) : t(`sectors.chain.${key}`)
+    return { name: { zh: name, en: name }, nodes: analysis.chain[key], self: key === 'core' && self != null }
+  })
 }
 
-/** AI 分析：结论 → 产业链拓扑 → 投资逻辑 → 驱动与风险 → 跟踪指标 */
-export function Analysis({ analysis }: { analysis: ThemeAnalysis }) {
+/** AI 分析：结论 → 产业链拓扑 → 投资逻辑 → 驱动与风险 → 跟踪指标。self 是公司名（公司页用） */
+export function Analysis({ analysis, self }: { analysis: ThemeAnalysis; self?: string }) {
   return (
     <section>
       <div className="mt-6 rounded-xl border border-accent/25 bg-accent/5 p-4">
@@ -27,8 +27,8 @@ export function Analysis({ analysis }: { analysis: ThemeAnalysis }) {
         <p className="m-0 text-[15px] leading-relaxed">{pick(analysis.summary)}</p>
       </div>
 
-      <SectionTitle title={t('sectors.ai.chain')} hint={t('sectors.ai.chainHint')} />
-      <ChainMap layers={chainLayers(analysis)} edges={analysis.chain.edges} />
+      <SectionTitle title={t('sectors.ai.chain')} hint={self ? t('company.chain.detailHint') : t('sectors.ai.chainHint')} />
+      <ChainMap layers={chainLayers(analysis, self)} edges={analysis.chain.edges} />
 
       <SectionTitle title={t('sectors.ai.logic')} />
       <ol className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2 lg:grid-cols-4">

@@ -1,5 +1,5 @@
 import { Card, Chip } from '@heroui/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Company } from '../../../shared/types'
 import { useAuth } from '../../lib/auth'
@@ -17,8 +17,8 @@ const ROTATE_MS = 4000
 
 /**
  * 侧栏评分卡：总分、结论（点击看各档含义）、六项分数画成六边形雷达图。
- * 悬停（或点击）雷达图标签、下方条目即切换评分依据；鼠标不在卡片上时每 4 秒自动轮播到下一项，
- * 鼠标移入或键盘聚焦时暂停。系统开了“减少动态效果”就不自动轮播。
+ * 评分依据做成轮播：横向滑动切换，带左右箭头和圆点，触屏可左右滑；悬停雷达图标签或条目也会滑到对应一页。
+ * 鼠标不在卡片上时每 4 秒自动翻到下一页，鼠标移入或键盘聚焦时暂停。系统开了“减少动态效果”就不自动轮播、也不做滑动动画。
  */
 export function ScoreCard({ result, company }: { result: ScoreResult; company: Company }) {
   const ids = result.factors.map((factor) => factor.id)
@@ -34,6 +34,11 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
     }, ROTATE_MS)
     return () => clearInterval(timer)
   }, [paused, idKey])
+  const index = Math.max(0, ids.findIndex((id) => id === open))
+  const go = (step: number) => {
+    if (ids.length) setOpen(ids[(index + step + ids.length) % ids.length])
+  }
+  const touchX = useRef<number | null>(null)
   const active = result.factors.filter((factor) => factor.score != null).length
   const basis = [
     company.reportName ? t('company.scoreCard.report', { reportName: reportNameText(company.reportName) ?? company.reportName }) : '',
@@ -95,43 +100,76 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
             )
           })}
         </ul>
-        {/* 所有依据叠在同一格里、只显示当前这项：高度取最长的一项，切换时卡片不跳动 */}
-        <div className="grid">
-          {result.factors.map((factor) => {
-            const weight = effectiveWeight(result.factors, factor.id)
-            const anchor = factor.score == null ? null : `#${FACTOR_ANCHOR[factor.id] ?? factor.id}`
-            const on = open === factor.id
-            return (
-              <div
-                key={factor.id}
-                role="note"
-                aria-hidden={!on}
-                className={`rounded-lg border border-border bg-surface-secondary p-3 text-xs leading-relaxed text-foreground/85 transition-opacity duration-300 [grid-area:1/1] ${
-                  on ? 'opacity-100' : 'invisible opacity-0'
-                }`}
-              >
-                <p className="m-0 mb-1 flex items-baseline justify-between gap-2 font-medium text-foreground">
-                  <span>
-                    {factor.name}
-                    {factor.score != null ? (
-                      <span className="num ml-2 text-muted">{t('company.scoreCard.pts', { score: factor.score })}</span>
+        {/* 评分依据轮播：所有页排成一行、整体平移；各页等高（取最高的一页），切换时卡片不跳动 */}
+        <div role="region" aria-roledescription="carousel" aria-label={t('company.scoreCard.basis')}>
+          <div
+            className="overflow-hidden rounded-lg border border-border bg-surface-secondary"
+            onTouchStart={(event) => (touchX.current = event.touches[0].clientX)}
+            onTouchEnd={(event) => {
+              if (touchX.current == null) return
+              const dx = event.changedTouches[0].clientX - touchX.current
+              touchX.current = null
+              if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1)
+            }}
+          >
+            <div className="flex transition-transform duration-500 ease-out motion-reduce:transition-none" style={{ transform: `translateX(-${index * 100}%)` }}>
+              {result.factors.map((factor, i) => {
+                const weight = effectiveWeight(result.factors, factor.id)
+                const anchor = factor.score == null ? null : `#${FACTOR_ANCHOR[factor.id] ?? factor.id}`
+                const on = i === index
+                return (
+                  <div
+                    key={factor.id}
+                    role="group"
+                    aria-roledescription="slide"
+                    aria-label={`${i + 1} / ${result.factors.length}`}
+                    aria-hidden={!on}
+                    className="w-full shrink-0 p-3 text-xs leading-relaxed text-foreground/85"
+                  >
+                    <p className="m-0 mb-1 flex items-baseline justify-between gap-2 font-medium text-foreground">
+                      <span>
+                        {factor.name}
+                        {factor.score != null ? (
+                          <span className={`num ml-2 ${toneText(factor.score)}`}>{t('company.scoreCard.pts', { score: factor.score })}</span>
+                        ) : null}
+                      </span>
+                      <span className="text-[11px] font-normal text-muted">
+                        {factor.score == null
+                          ? t('company.scoreCard.notScored')
+                          : t('company.scoreCard.weight', { weight: Math.round(weight * 100) })}
+                      </span>
+                    </p>
+                    <p className="m-0">{factor.note}</p>
+                    {anchor ? (
+                      <a href={anchor} tabIndex={on ? undefined : -1} className="mt-2 inline-block text-link no-underline hover:underline">
+                        {t('company.scoreCard.seeDataReport')}
+                      </a>
                     ) : null}
-                  </span>
-                  <span className="text-[11px] font-normal text-muted">
-                    {factor.score == null
-                      ? t('company.scoreCard.notScored')
-                      : t('company.scoreCard.weight', { weight: Math.round(weight * 100) })}
-                  </span>
-                </p>
-                <p className="m-0">{factor.note}</p>
-                {anchor ? (
-                  <a href={anchor} tabIndex={on ? undefined : -1} className="mt-2 inline-block text-link no-underline hover:underline">
-                    {t('company.scoreCard.seeDataReport')}
-                  </a>
-                ) : null}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+          {ids.length > 1 ? (
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <CarouselArrow dir={-1} label={t('company.scoreCard.prev')} onClick={() => go(-1)} />
+              <div className="flex items-center gap-1.5">
+                {result.factors.map((factor, i) => (
+                  <button
+                    key={factor.id}
+                    type="button"
+                    aria-label={factor.name}
+                    aria-current={i === index}
+                    onClick={() => setOpen(factor.id)}
+                    className={`h-1.5 cursor-pointer rounded-full border-0 p-0 transition-all duration-300 ${
+                      i === index ? 'w-5 bg-accent' : 'w-1.5 bg-foreground/20 hover:bg-foreground/40'
+                    }`}
+                  />
+                ))}
               </div>
-            )
-          })}
+              <CarouselArrow dir={1} label={t('company.scoreCard.next')} onClick={() => go(1)} />
+            </div>
+          ) : null}
         </div>
         <p className="m-0 text-[11px] leading-relaxed text-muted">
           {t('company.scoreCard.itemsScoredHoverOr', { active, length: result.factors.length, value: basis ? ` · ${basis}` : '' })}{' '}
@@ -141,6 +179,21 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
         </p>
       </Card.Content>
     </Card>
+  )
+}
+
+function CarouselArrow({ dir, label, onClick }: { dir: 1 | -1; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="grid size-6 cursor-pointer place-items-center rounded-full border border-border bg-transparent p-0 text-muted transition-colors hover:border-accent/60 hover:text-accent"
+    >
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d={dir < 0 ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'} />
+      </svg>
+    </button>
   )
 }
 

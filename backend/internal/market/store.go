@@ -75,7 +75,7 @@ func newPgStore(ctx context.Context, url string) (*pgStore, error) {
 		pool.Close()
 		return nil, err
 	}
-	for _, sql := range []string{rivalTableSQL, rankingTableSQL} {
+	for _, sql := range []string{rivalTableSQL, rankingTableSQL, chainTableSQL} {
 		if _, err := pool.Exec(ctx, sql); err != nil {
 			pool.Close()
 			return nil, err
@@ -163,10 +163,11 @@ type memStore struct {
 	mu       sync.Mutex
 	data     map[string]rivalRecord
 	rankings map[string]*Ranking
+	chains   map[string]chainRecord
 }
 
 func newMemStore() *memStore {
-	return &memStore{data: map[string]rivalRecord{}, rankings: map[string]*Ranking{}}
+	return &memStore{data: map[string]rivalRecord{}, rankings: map[string]*Ranking{}, chains: map[string]chainRecord{}}
 }
 
 func (s *memStore) get(_ context.Context, key string) (*rivalRecord, error) {

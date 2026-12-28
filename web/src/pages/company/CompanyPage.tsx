@@ -1,5 +1,5 @@
 import { Button, Card, Chip, Skeleton } from '@heroui/react'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { Company } from '../../../shared/types'
 import { Panel } from '../../components/ui/Panel'
@@ -8,12 +8,13 @@ import { useApi } from '../../hooks/useApi'
 import { api } from '../../lib/api'
 import { useAuth } from '../../lib/auth'
 import { chineseContentNote, companyName, useUsEnglish } from '../../lib/english'
-import { t } from '../../lib/i18n'
+import { isEn, t } from '../../lib/i18n'
 import { usSymbolOf } from '../../lib/markets'
 import { canSeeScores } from '../../lib/membership'
 import { buildStory } from '../../lib/narrative'
 import { remember } from '../../lib/recent'
 import { scoreCompany } from '../../lib/score'
+import { type ChainResult, CompanyChain, showChain } from './CompanyChain'
 import { KeyStats } from './KeyStats'
 import { CompanyNews } from './News'
 import { LockedScoreCard, ScoreCard } from './ScoreCard'
@@ -46,6 +47,12 @@ function Dossier({ company }: { company: Company }) {
   // 买入评分只给会员看（分析文字和数据不受限）
   const auth = useAuth()
   const story = useMemo(() => buildStory(company, score), [company, score])
+  // AI 产业链：登录状态变了要重新取（登录后才会触发生成）；生成中每 8 秒刷新一次
+  const chainPath = auth.loading ? null : `${api.chain(company.secid)}&u=${auth.user ? 1 : 0}`
+  const [chainPending, setChainPending] = useState(false)
+  const chain = useApi<ChainResult>(chainPath, { refreshMs: chainPending ? 8000 : null })
+  useEffect(() => setChainPending(chain.data?.status === 'pending'), [chain.data])
+  const hasChain = showChain(chain.data)
   // 没有文字也没有图表的段落直接不渲染
   const sections = story.sections
     .map((section) => ({ section, slot: SECTION_SLOTS[section.id]?.(company) ?? {} }))
@@ -54,6 +61,7 @@ function Dossier({ company }: { company: Company }) {
     .map(({ section, slot }, i) => ({ section: { ...section, index: String(i + 1).padStart(2, '0') }, slot }))
   const nav = [
     ...sections.map(({ section }) => ({ id: section.id, label: section.title })),
+    ...(hasChain ? [{ id: 'chain', label: t('company.chain.title') }] : []),
     { id: 'risks', label: t('company.companyPage.risks') },
   ]
 
@@ -81,7 +89,13 @@ function Dossier({ company }: { company: Company }) {
             )
           })}
 
-          <Panel id="risks" index={String(sections.length + 1).padStart(2, '0')} title={t('company.companyPage.risks')}>
+          {hasChain && chain.data ? (
+            <Panel id="chain" index={String(sections.length + 1).padStart(2, '0')} title={t('company.chain.title')}>
+              <CompanyChain data={chain.data} name={isEn() ? (company.englishName ?? company.name) : company.name} />
+            </Panel>
+          ) : null}
+
+          <Panel id="risks" index={String(sections.length + (hasChain ? 2 : 1)).padStart(2, '0')} title={t('company.companyPage.risks')}>
             <ul className="m-0 list-none space-y-2 p-0">
               {story.risks.map((risk) => (
                 <li key={risk} className="flex max-w-[72ch] gap-2.5 text-sm leading-relaxed">

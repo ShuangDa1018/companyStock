@@ -26,11 +26,22 @@ export type ChainNode = {
   gics?: string
   /** 设了就整张卡是链接（全景图里点主题进详情页），卡内不再放股票和主题链接 */
   to?: string
+  /** 悬停显示的详情：具体产品、金额、占比等（公司产业链用） */
+  detail?: Text
+  /** 详情卡里逐行显示的“标签：数值”（产品、金额、量、份额……） */
+  facts?: { label: Text; value: Text }[]
+  /** 是否紧缺 */
+  supply?: { level: SupplyLevel; note: Text }
+  /** 占本公司营收的百分比（公司图里本公司各业务、披露了集中度的客户） */
+  revenueShare?: { pct: number; period: Text }
 }
 
-export type ChainLayer = { name: Text; nodes: ChainNode[] }
+export type SupplyLevel = 'shortage' | 'tight' | 'balanced' | 'surplus'
 
-export type ChainEdge = { from: string; to: string; label?: Text }
+/** self：这一列是“本公司”（公司页的产业链），列标题用强调色 */
+export type ChainLayer = { name: Text; nodes: ChainNode[]; self?: boolean }
+
+export type ChainEdge = { from: string; to: string; label?: Text; detail?: Text }
 
 export type ThemeChain = {
   upstream: ChainNode[]

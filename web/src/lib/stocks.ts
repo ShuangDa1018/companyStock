@@ -294,6 +294,11 @@ const MANUAL: Record<string, Text> = {
 
 export const STOCKS: Record<string, Text> = { ...GICS_REP_NAMES, ...MANUAL }
 
+/** 登记运行时才知道名称的股票（如 AI 产业链里的供应商、客户），已有的不覆盖 */
+export function registerStockNames(names: Record<string, string>) {
+  for (const [secid, name] of Object.entries(names)) if (!STOCKS[secid] && name) STOCKS[secid] = { zh: name, en: name }
+}
+
 export const ticker = (secid: string) => secid.slice(secid.indexOf('.') + 1)
 
 export const stockName = (secid: string) => {

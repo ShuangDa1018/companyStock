@@ -38,6 +38,7 @@ func requireSecid(q map[string]string) (*market.Identity, error) {
 var userAware = map[string]bool{
 	"/api/ranking":    true,
 	"/api/industries": true,
+	"/api/chain":      true,
 }
 
 // 排行榜分三档：没登录只给最后 rankingPreview 名；登录但不是会员，前 rankingMemberTop 名锁住、其余都给；会员看全榜
@@ -105,6 +106,14 @@ var routes = map[string]route{
 			items, err = market.LoadNews(ctx, id.Secid)
 		}
 		return map[string]any{"items": items}, err
+	}},
+	// AI 产业链分析：有缓存直接返回；没有时只有登录用户打开才在后台生成（防止匿名访问刷 API 费用）。状态会变，不让浏览器缓存
+	"/api/chain": {0, func(ctx context.Context, q map[string]string) (any, error) {
+		id, err := requireSecid(q)
+		if err != nil {
+			return nil, err
+		}
+		return market.LoadChain(ctx, id.Secid, auth.UserFrom(ctx) != nil)
 	}},
 	"/api/english": {3600, func(ctx context.Context, q map[string]string) (any, error) {
 		id, err := requireSecid(q)
