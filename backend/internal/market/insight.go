@@ -615,6 +615,7 @@ func insBuild(ctx context.Context, id *Identity) (*Insight, error) {
 			out := base()
 			out.Board = &Board{Code: "rivals", Name: "直接竞争对手", Broad: false, Source: rivals.set.Source, Generated: rivals.set.Generated}
 			out.Peers = rivals.peers
+			out.Fields = insEnrichPeers(ctx, out.Peers)
 			out.PeerTotal = F(float64(len(rivals.peers)))
 			out.Rank = F(float64(rivals.rank))
 			return out, nil

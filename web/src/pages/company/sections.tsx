@@ -2,173 +2,61 @@ import { Table } from '@heroui/react'
 import { useState, type ReactNode } from 'react'
 import type { BusinessMix, Company, Dividend, Forecast, SegmentGroup } from '../../../shared/types'
 import { BusinessMap } from '../../components/BusinessMap'
-import { StatGrid } from '../../components/ui/StatGrid'
 import {
-  currencyName,
   formatMoney,
-  formatMultiple,
   formatPct,
-  formatPeople,
   formatPrice,
-  formatRatio,
-  formatShares,
-  formatYoY,
   reportNameText,
 } from '../../lib/format'
 import { companyName, segmentName, useUsEnglish } from '../../lib/english'
 import { isEn, t } from '../../lib/i18n'
-import { forwardPe, priceSpan } from '../../lib/score'
 import { ChartPanel } from './ChartPanel'
-import { Paragraph } from './Paragraph'
-import { PeerCompare, PeerPeBars, PeerSection } from './Peers'
+import { PeerSection } from './Peers'
 import { ProductFacts } from './Products'
-import { briefOf, CompanyBrief, CompanyStrengths, useInsight } from './Profile'
+import { CompanyBrief, CompanyStrengths, useInsight } from './Profile'
 import { RevenueBars } from './RevenueBars'
+import type { ThemeAnalysis } from '../../lib/themeAnalysis'
+import { CompanyChainMap } from '../sectors/AnalysisView'
 
-type Slot = (company: Company) => { before?: ReactNode; after?: ReactNode }
+/** 段落之外取到的数据：AI 产业链的一句话总结（有就替代公司简介） */
+/** chain：已生成的 AI 产业链（self 是本公司名）。有它时“主营业务”用产业链图开头，按业务的营收条不再重复 */
+export type SlotContext = { chain?: { analysis: ThemeAnalysis; self: string } }
+type Slot = (company: Company, ctx: SlotContext) => { before?: ReactNode; after?: ReactNode }
 
 /**
  * 每个段落在叙述文字前后要放的图表与指标。
  * 新增段落：在 narrative.ts 里加 section，再在这里挂上对应内容。
  */
 export const SECTION_SLOTS: Record<string, Slot> = {
-  business: (c) => ({
-    before: (
-      <>
-        <CompanyFacts company={c} />
-        <CompanyBrief company={c} />
-      </>
-    ),
+  business: (c, ctx) => ({
+    before: ctx.chain ? <RivalChainMap company={c} chain={ctx.chain} /> : <CompanyBrief company={c} />,
     after: (
       <>
         <ProductFacts company={c} />
         {c.mix ? (
           <div className="mt-4">
             <h3 className="m-0 mb-2 text-sm font-semibold">{t('company.sections.whereMoneyComesFrom')}</h3>
-            <MixView company={c} />
+            <MixView company={c} skipProduct={ctx.chain != null} />
           </div>
         ) : null}
         <CompanyStrengths company={c} />
-        <CompanyIntro company={c} />
       </>
     ),
   }),
 
-  peers: (c) => ({ before: <PeerSection company={c} /> }),
+  price: (c) => ({
+    before: <ChartPanel company={c} />,
+    after: <DividendTable dividends={c.dividends ?? []} price={c.price} />,
+  }),
 
-  price: (c) => {
-    const span = priceSpan(c)
-    return {
-      before: <ChartPanel company={c} />,
-      after: (
-        <>
-          <StatGrid
-            items={[
-              { label: t('company.sections.open'), value: formatPrice(c.open, c.currency) },
-              { label: t('company.sections.high'), value: formatPrice(c.high, c.currency) },
-              { label: t('company.sections.low'), value: formatPrice(c.low, c.currency) },
-              { label: t('company.sections.prevClose'), value: formatPrice(c.prevClose, c.currency) },
-              { label: t('company.sections.turnoverValue'), value: formatMoney(c.amount, c.currency) },
-              { label: t('company.sections.volume'), value: formatShares(c.volume) },
-              { label: t('company.sections.turnoverRate'), value: formatPct(c.turnover) },
-              { label: t('company.sections.200DayMa'), value: formatPrice(span?.ma200 ?? null, c.currency) },
-            ]}
-          />
-        </>
-      ),
-    }
-  },
+  // 对手已经挂在产业链图的各业务上时不再单列；否则（没有图或是行业同行）照旧放对手表
+  peers: (c, ctx) => (ctx.chain?.analysis.chain.core.some((node) => node.rivals?.length) ? {} : { before: <PeerSection company={c} /> }),
 
-  valuation: (c) => {
-    const forward = forwardPe(c)
-    const money = c.reportCurrency || c.currency
-    const altPe =
-      c.peDynamic != null && c.pe != null && Math.abs(c.peDynamic - c.pe) >= 0.3 ? formatMultiple(c.peDynamic) : '—'
-    const period =
-      c.reportName && c.periodMonths != null && c.periodMonths < 12
-        ? t('company.sections.cumulative', { reportName: reportNameText(c.reportName) ?? c.reportName })
-        : ''
-    return {
-      after: (
-        <>
-          <PeerPeBars company={c} />
-          <StatGrid
-            items={[
-              { label: t('company.sections.pETtm'), value: formatMultiple(c.pe) },
-              { label: t('company.sections.pEAnnualized'), value: altPe },
-              {
-                label: forward
-                  ? t('company.sections.forwardPE', { year: forward.year })
-                  : t('company.sections.forwardPE2'),
-                value: formatMultiple(forward?.pe ?? null),
-              },
-              { label: t('company.sections.pB'), value: formatMultiple(c.pb) },
-              { label: `${t('company.sections.eps')}${period}`, value: c.eps == null ? '—' : formatPrice(c.eps, money) },
-              { label: t('company.sections.bookValueShare'), value: c.bps == null ? '—' : formatPrice(c.bps, money) },
-              { label: t('company.sections.dividendYield'), value: formatPct(c.dividendYield) },
-            ]}
-          />
-          {altPe !== '—' ? (
-            <p className="m-0 mt-2 text-[11px] text-muted">
-              {t('company.sections.ttmPEUses')}
-            </p>
-          ) : null}
-          <DividendTable dividends={c.dividends ?? []} price={c.price} />
-        </>
-      ),
-    }
-  },
-
-  profit: (c) => {
-    const money = c.reportCurrency || c.currency
-    const annualized = c.periodMonths != null && c.periodMonths < 12
-    const tone = (v: number | null) => (v == null ? undefined : v > 0 ? 'text-up' : v < 0 ? 'text-down' : undefined)
-    return {
-      after: (
-        <>
-          <StatGrid
-            items={[
-              { label: t('company.sections.report'), value: reportNameText(c.reportName) ?? '—' },
-              { label: t('company.sections.revenue'), value: formatMoney(c.revenue, money) },
-              { label: t('company.sections.netIncome'), value: formatMoney(c.profit, money) },
-              { label: t('company.sections.revenueYoy'), value: formatYoY(c.revenueGrowth), tone: tone(c.revenueGrowth) },
-              { label: t('company.sections.earningsYoy'), value: formatYoY(c.profitGrowth), tone: tone(c.profitGrowth) },
-              { label: t('company.sections.grossMargin'), value: formatPct(c.grossMargin) },
-              { label: t('company.sections.netMargin'), value: formatPct(c.netMargin) },
-              {
-                label: annualized ? t('company.sections.roeAnnualized') : t('company.sections.roe'),
-                value: formatPct(c.roe),
-              },
-              {
-                label: annualized ? t('company.sections.roaAnnualized') : t('company.sections.roa'),
-                value: formatPct(c.roa),
-              },
-              { label: t('company.sections.reportingCurrency'), value: currencyName(money) || '—' },
-            ]}
-          />
-          <PeerCompare company={c} />
-          <RevenueBars annual={c.annual} currency={money} />
-        </>
-      ),
-    }
-  },
-
-  health: (c) => {
-    const money = c.reportCurrency || c.currency
-    return {
-      after: (
-        <StatGrid
-          items={[
-            { label: t('company.sections.debtAssets'), value: formatPct(c.debtAsset) },
-            { label: t('company.sections.currentRatio'), value: formatRatio(c.currentRatio) },
-            { label: t('company.sections.quickRatio'), value: formatRatio(c.quickRatio) },
-            { label: t('company.sections.operatingCashFlow'), value: formatMoney(c.operatingCashflow, money) },
-            { label: t('company.sections.cashAtPeriodEnd'), value: formatMoney(c.cash, money) },
-          ]}
-        />
-      ),
-    }
-  },
+  profit: (c) => ({
+    after: (
+      <RevenueBars annual={c.annual} currency={c.reportCurrency || c.currency} />
+    ),
+  }),
 
   consensus: (c) =>
     c.forecast
@@ -188,6 +76,13 @@ export const SECTION_SLOTS: Record<string, Slot> = {
           ),
         }
       : {},
+}
+
+/** 主营业务开头的产业链图，带上直接对手的行情财务（对手挂在各业务节点上） */
+function RivalChainMap({ company, chain }: { company: Company; chain: NonNullable<SlotContext['chain']> }) {
+  const { data: insight } = useInsight(company)
+  const peers = insight?.board?.code === 'rivals' ? insight.peers : undefined
+  return <CompanyChainMap analysis={chain.analysis} self={chain.self} peers={peers} />
 }
 
 const RATING_ROWS = [
@@ -292,49 +187,6 @@ function EpsTable({ forecast }: { forecast: Forecast }) {
   )
 }
 
-/** 生意段末尾：公司基本信息 + 简介原文（经营范围是工商登记的套话，不再展示）。 */
-/** 生意段第一块：公司基本信息（代码和交易所顶部已有，不重复）。 */
-function CompanyFacts({ company }: { company: Company }) {
-  const en = useUsEnglish(company)
-  // 英文模式的美股：全称用 Nasdaq 英文名，所在地只有中文，不显示
-  const usEnglish = isEn() && company.kind === 'US'
-  const fullName = usEnglish
-    ? (en?.name ?? company.englishName)
-    : company.fullName && company.fullName !== company.name
-      ? company.fullName
-      : null
-  return (
-    <div className="mb-4">
-      <h3 className="m-0 text-sm font-semibold">{t('company.sections.companyFacts')}</h3>
-      <StatGrid
-        items={[
-          { label: t('company.sections.legalName'), value: fullName ?? '—' },
-          { label: t('company.sections.founded'), value: company.founded ?? '—' },
-          { label: t('company.sections.employees'), value: company.employees ? formatPeople(company.employees) : '—' },
-          { label: t('company.sections.chair'), value: company.chairman ?? '—' },
-          usEnglish
-            ? { label: 'Sector', value: en?.sector ?? '—' }
-            : { label: t('company.sections.location'), value: company.region ?? '—' },
-        ]}
-      />
-    </div>
-  )
-}
-
-/** 生意段末尾：简介原文。港美股的简介已经拆进了“一句话看懂”，这里不再重复。 */
-function CompanyIntro({ company }: { company: Company }) {
-  const { data: insight } = useInsight(company)
-  // 英文模式的美股：简介已用 Nasdaq 英文原文放在“一句话看懂”里，中文译文不再显示
-  if (isEn() && company.kind === 'US') return null
-  if (!company.profile || briefOf(company, insight).fromProfile) return null
-  return (
-    <div className="mt-5">
-      <h3 className="m-0 text-sm font-semibold">{t('company.sections.about')}</h3>
-      <Paragraph text={company.profile} />
-    </div>
-  )
-}
-
 function periodName(date: string): string {
   const tail: Record<string, string> = isEn()
     ? { '03-31': 'Q1', '06-30': 'H1', '09-30': '9M', '12-31': 'annual' }
@@ -391,10 +243,11 @@ function DividendTable({ dividends, price }: { dividends: Dividend[]; price: num
  * 营收构成：所有市场统一成“按业务 / 按地区”两组条形 + 近几年结构。
  * 两边各标报告期，不连成流向图——地区常常只在年报披露，分部也可能含内部交易，连起来会误导。
  */
-function MixView({ company }: { company: Company }) {
+function MixView({ company, skipProduct }: { company: Company; skipProduct?: boolean }) {
   const mix = company.mix as BusinessMix
   const en = useUsEnglish(company)
-  const { product, region } = mix
+  const product = skipProduct ? null : mix.product
+  const { region } = mix
   const noteText = mix.note ? (isEn() ? englishMixNote(mix) : mix.note) : null
   const note = noteText ? (
     <p className="m-0 mt-3 rounded-lg border border-warning/40 bg-warning/8 px-3 py-2 text-xs leading-relaxed text-foreground/85">

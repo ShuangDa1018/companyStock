@@ -6,6 +6,8 @@ export type Bar = {
   close: number
   high: number
   low: number
+  /** 成交量；源没给时缺省 */
+  volume?: number
 }
 
 export type YearPoint = {

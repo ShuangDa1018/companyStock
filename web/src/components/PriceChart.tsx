@@ -1,352 +1,276 @@
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
+import {
+  CandlestickSeries,
+  ColorType,
+  CrosshairMode,
+  HistogramSeries,
+  LineSeries,
+  LineStyle,
+  createChart,
+  type IChartApi,
+  type ISeriesApi,
+  type MouseEventParams,
+  type Time,
+} from 'lightweight-charts'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Bar } from '../../shared/types'
 import { formatPrice } from '../lib/format'
-import { t } from '../lib/i18n'
-
-export type ChartMode = 'area' | 'candle'
-
-export const RANGES = [
-  { id: '1mo', label: () => t('priceChart.1m') },
-  { id: '3mo', label: () => t('priceChart.3m') },
-  { id: '6mo', label: () => t('priceChart.6m') },
-  { id: '1y', label: () => t('priceChart.1y') },
-  { id: '2y', label: () => t('priceChart.2y') },
-  { id: 'max', label: () => t('priceChart.all') },
-] as const
+import { isEn, t } from '../lib/i18n'
 
 type Props = {
   bars: Bar[]
   currency: string
-  mode: ChartMode
   height?: number
 }
 
-const PAD = { l: 0, r: 64, t: 12, b: 26 }
+/** 均线：周期与颜色（颜色避开红涨绿跌）。 */
+const MAS = [
+  { n: 5, color: '#f5a524' },
+  { n: 20, color: '#2962ff' },
+  { n: 60, color: '#b45dd6' },
+] as const
 
-function useWidth<T extends HTMLElement>() {
-  const ref = useRef<T>(null)
-  const [width, setWidth] = useState(0)
-  useEffect(() => {
-    const node = ref.current
-    if (!node) return
-    const observer = new ResizeObserver((entries) => setWidth(Math.floor(entries[0].contentRect.width)))
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [])
-  return [ref, width] as const
+/** 初始显示最近约一年的交易日，其余靠滚轮/拖动查看。 */
+const INITIAL_BARS = 250
+
+function cssVar(name: string, fallback: string): string {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return value || fallback
 }
 
-function niceStep(span: number, count: number): number {
-  const raw = span / count
-  const pow = 10 ** Math.floor(Math.log10(raw))
-  const unit = raw / pow
-  const nice = unit < 1.5 ? 1 : unit < 3 ? 2 : unit < 7 ? 5 : 10
-  return nice * pow
-}
-
-function axisPrice(value: number): string {
-  if (Math.abs(value) >= 1000) return value.toFixed(0)
-  if (Math.abs(value) >= 100) return value.toFixed(1)
-  return value.toFixed(2)
-}
-
-function axisDate(date: string, span: number): string {
-  return span > 400 ? date.slice(0, 7) : date.slice(5)
-}
-
-export function PriceChart({ bars, currency, mode, height = 340 }: Props) {
-  const gradientId = useId()
-  const [wrapRef, width] = useWidth<HTMLDivElement>()
-  const [hover, setHover] = useState<number | null>(null)
-
-  const model = useMemo(() => {
-    if (bars.length < 2 || width < 120) return null
-    const w = width
-    const h = height
-    const innerW = w - PAD.l - PAD.r
-    const innerH = h - PAD.t - PAD.b
-    let min = Math.min(...bars.map((bar) => (mode === 'candle' ? bar.low : bar.close)))
-    let max = Math.max(...bars.map((bar) => (mode === 'candle' ? bar.high : bar.close)))
-    if (min === max) {
-      min -= 1
-      max += 1
-    }
-    const pad = (max - min) * 0.08
-    min -= pad
-    max += pad
-    const step = innerW / bars.length
-    const xAt = (index: number) => PAD.l + step * (index + 0.5)
-    const yAt = (price: number) => PAD.t + ((max - price) / (max - min)) * innerH
-    const priceAt = (y: number) => max - ((y - PAD.t) / innerH) * (max - min)
-
-    const line = bars.map((bar, i) => `${i ? 'L' : 'M'}${xAt(i).toFixed(1)},${yAt(bar.close).toFixed(1)}`).join('')
-    const area = `${line}L${xAt(bars.length - 1).toFixed(1)},${PAD.t + innerH}L${xAt(0).toFixed(1)},${PAD.t + innerH}Z`
-
-    const tick = niceStep(max - min, Math.max(3, Math.round(innerH / 60)))
-    const yTicks: number[] = []
-    for (let v = Math.ceil(min / tick) * tick; v <= max; v += tick) yTicks.push(v)
-
-    const xCount = Math.max(2, Math.floor(innerW / 110))
-    const xTicks = Array.from({ length: xCount }, (_, i) => Math.round(((bars.length - 1) * (i + 0.5)) / xCount))
-
-    return { w, h, innerW, innerH, step, xAt, yAt, priceAt, line, area, yTicks, xTicks }
-  }, [bars, width, height, mode])
-
-  if (bars.length < 2) {
-    return (
-      <p className="m-0 py-16 text-center text-sm text-muted">
-        {t('priceChart.noDailyDataPeriod')}
-      </p>
-    )
+function palette() {
+  return {
+    text: cssVar('--muted', '#868993'),
+    grid: cssVar('--separator', '#232733'),
+    border: cssVar('--border', '#2a2e39'),
+    up: cssVar('--up', '#f23645'),
+    down: cssVar('--down', '#089981'),
   }
+}
 
-  const first = bars[0].close
-  const lastBar = bars[bars.length - 1]
+/** '#rrggbb' → rgba()；其他格式原样返回。 */
+function withAlpha(color: string, alpha: number): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(color)
+  if (!m) return color
+  const v = parseInt(m[1], 16)
+  return `rgba(${v >> 16}, ${(v >> 8) & 255}, ${v & 255}, ${alpha})`
+}
+
+function priceText(value: number): string {
+  if (Math.abs(value) >= 1000) return value.toFixed(1)
+  if (Math.abs(value) >= 100) return value.toFixed(2)
+  return value.toFixed(value >= 1 ? 2 : 3)
+}
+
+function volumeText(value: number): string {
+  const abs = Math.abs(value)
+  if (isEn()) {
+    if (abs >= 1e9) return `${(abs / 1e9).toFixed(2)}B`
+    if (abs >= 1e6) return `${(abs / 1e6).toFixed(2)}M`
+    if (abs >= 1e3) return `${(abs / 1e3).toFixed(1)}K`
+    return abs.toFixed(0)
+  }
+  if (abs >= 1e8) return `${(abs / 1e8).toFixed(2)}亿`
+  if (abs >= 1e4) return `${(abs / 1e4).toFixed(2)}万`
+  return abs.toFixed(0)
+}
+
+function movingAverage(bars: Bar[], n: number) {
+  const out: { time: Time; value: number }[] = []
+  let sum = 0
+  bars.forEach((bar, i) => {
+    sum += bar.close
+    if (i >= n) sum -= bars[i - n].close
+    if (i >= n - 1) out.push({ time: bar.date as Time, value: sum / n })
+  })
+  return out
+}
+
+/** 日 K 图（TradingView Lightweight Charts）：K 线 + 成交量 + MA5/20/60，滚轮缩放、拖动平移、十字光标。 */
+export function PriceChart({ bars, currency, height = 380 }: Props) {
+  const boxRef = useRef<HTMLDivElement>(null)
+  const chartRef = useRef<IChartApi | null>(null)
+  const seriesRef = useRef<{
+    candle: ISeriesApi<'Candlestick'>
+    volume: ISeriesApi<'Histogram'>
+    mas: ISeriesApi<'Line'>[]
+  } | null>(null)
+  const [hover, setHover] = useState<number | null>(null)
+  const indexByDate = useMemo(() => new Map(bars.map((bar, i) => [bar.date, i])), [bars])
+  const hasVolume = useMemo(() => bars.some((bar) => (bar.volume ?? 0) > 0), [bars])
+
+  // 建图一次；主题切换时重设颜色。
+  useEffect(() => {
+    const box = boxRef.current
+    if (!box) return
+    const colors = palette()
+    const chart = createChart(box, {
+      autoSize: true,
+      layout: {
+        background: { type: ColorType.Solid, color: 'transparent' },
+        textColor: colors.text,
+        fontSize: 11,
+        fontFamily: getComputedStyle(document.body).fontFamily,
+      },
+      grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
+      rightPriceScale: { borderColor: colors.border, scaleMargins: { top: 0.08, bottom: 0.24 } },
+      timeScale: { borderColor: colors.border, rightOffset: 4, minBarSpacing: 0.5 },
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: { style: LineStyle.Dashed, labelBackgroundColor: colors.border },
+        horzLine: { style: LineStyle.Dashed, labelBackgroundColor: colors.border },
+      },
+      localization: { locale: isEn() ? 'en-US' : 'zh-CN', priceFormatter: priceText },
+    })
+    const candle = chart.addSeries(CandlestickSeries, {
+      upColor: colors.up,
+      downColor: colors.down,
+      borderUpColor: colors.up,
+      borderDownColor: colors.down,
+      wickUpColor: colors.up,
+      wickDownColor: colors.down,
+    })
+    const volume = chart.addSeries(HistogramSeries, {
+      priceScaleId: 'volume',
+      priceFormat: { type: 'custom', formatter: volumeText },
+      lastValueVisible: false,
+      priceLineVisible: false,
+    })
+    chart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } })
+    const mas = MAS.map((ma) =>
+      chart.addSeries(LineSeries, {
+        color: ma.color,
+        lineWidth: 1,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+      }),
+    )
+    chartRef.current = chart
+    seriesRef.current = { candle, volume, mas }
+
+    const recolor = () => {
+      const c = palette()
+      chart.applyOptions({
+        layout: { textColor: c.text },
+        grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
+        rightPriceScale: { borderColor: c.border },
+        timeScale: { borderColor: c.border },
+      })
+      candle.applyOptions({ upColor: c.up, downColor: c.down, borderUpColor: c.up, borderDownColor: c.down, wickUpColor: c.up, wickDownColor: c.down })
+    }
+    const observer = new MutationObserver(recolor)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] })
+
+    return () => {
+      observer.disconnect()
+      chart.remove()
+      chartRef.current = null
+      seriesRef.current = null
+    }
+  }, [])
+
+  // 喂数据。
+  useEffect(() => {
+    const chart = chartRef.current
+    const series = seriesRef.current
+    if (!chart || !series) return
+    const colors = palette()
+    series.candle.setData(bars.map((bar) => ({ time: bar.date as Time, open: bar.open, high: bar.high, low: bar.low, close: bar.close })))
+    series.volume.setData(
+      hasVolume
+        ? bars.map((bar) => ({
+            time: bar.date as Time,
+            value: bar.volume ?? 0,
+            color: withAlpha(bar.close >= bar.open ? colors.up : colors.down, 0.45),
+          }))
+        : [],
+    )
+    MAS.forEach((ma, i) => series.mas[i].setData(movingAverage(bars, ma.n)))
+    chart.priceScale('right').applyOptions({ scaleMargins: { top: 0.08, bottom: hasVolume ? 0.24 : 0.06 } })
+    const n = bars.length
+    if (n > INITIAL_BARS) chart.timeScale().setVisibleLogicalRange({ from: n - INITIAL_BARS, to: n + 3 })
+    else chart.timeScale().fitContent()
+  }, [bars, hasVolume])
+
+  // 十字光标读数。
+  useEffect(() => {
+    const chart = chartRef.current
+    if (!chart) return
+    const onMove = (param: MouseEventParams<Time>) => {
+      const i = param.time != null ? indexByDate.get(String(param.time)) : undefined
+      setHover(i ?? null)
+    }
+    chart.subscribeCrosshairMove(onMove)
+    return () => chart.unsubscribeCrosshairMove(onMove)
+  }, [indexByDate])
+
+  const empty = bars.length < 2
   const index = hover ?? bars.length - 1
   const bar = bars[index]
-  const prev = index > 0 ? bars[index - 1].close : bar.open
-  const rising = lastBar.close >= first
-  const lineColor = rising ? 'var(--up)' : 'var(--down)'
-  const rangeChange = ((lastBar.close - first) / first) * 100
-  const dayChange = prev ? ((bar.close - prev) / prev) * 100 : 0
-
-  const onMove = (event: PointerEvent<SVGSVGElement>) => {
-    if (!model) return
-    const rect = event.currentTarget.getBoundingClientRect()
-    const x = event.clientX - rect.left - PAD.l
-    const i = Math.floor(x / model.step)
-    setHover(Math.max(0, Math.min(bars.length - 1, i)))
+  const prev = index > 0 ? bars[index - 1].close : bar?.open
+  const change = bar && prev ? ((bar.close - prev) / prev) * 100 : 0
+  const tone = change >= 0 ? 'text-up' : 'text-down'
+  const maValue = (n: number) => {
+    if (index < n - 1) return null
+    let sum = 0
+    for (let k = index - n + 1; k <= index; k++) sum += bars[k].close
+    return sum / n
   }
 
   return (
     <figure className="m-0">
-      {/* OHLC 读数（TradingView 左上角那行） */}
-      <div className="num mb-2 flex min-h-6 flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
-        <span className="text-muted">{bar.date}</span>
-        <span>
-          <span className="text-muted">{t('priceChart.o')}</span> {axisPrice(bar.open)}
-        </span>
-        <span>
-          <span className="text-muted">{t('priceChart.h')}</span> {axisPrice(bar.high)}
-        </span>
-        <span>
-          <span className="text-muted">{t('priceChart.l')}</span> {axisPrice(bar.low)}
-        </span>
-        <span>
-          <span className="text-muted">{t('priceChart.c')}</span>{' '}
-          <span className={dayChange >= 0 ? 'text-up' : 'text-down'}>{axisPrice(bar.close)}</span>
-        </span>
-        <span className={dayChange >= 0 ? 'text-up' : 'text-down'}>
-          {dayChange >= 0 ? '+' : ''}
-          {dayChange.toFixed(2)}%
-        </span>
-        <span className="ml-auto text-muted">
-          {t('priceChart.range')}{' '}
-          <span className={rising ? 'text-up' : 'text-down'}>
-            {rangeChange >= 0 ? '+' : ''}
-            {rangeChange.toFixed(2)}%
+      {bar ? (
+        <div className="num mb-2 flex min-h-6 flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
+          <span className="text-muted">{bar.date}</span>
+          <span>
+            <span className="text-muted">{t('priceChart.o')}</span> {priceText(bar.open)}
           </span>
-        </span>
-      </div>
-
-      <div ref={wrapRef} className="relative w-full" style={{ height }}>
-        {model ? (
-          <svg
-            width={model.w}
-            height={model.h}
-            className="block touch-pan-y select-none"
-            role="img"
-            aria-label={t('priceChart.priceChartChangeLast', { date: bars[0].date, date2: lastBar.date, value: rangeChange.toFixed(1), close: formatPrice(lastBar.close, currency) })}
-            onPointerMove={onMove}
-            onPointerDown={onMove}
-            onPointerLeave={() => setHover(null)}
-          >
-            <defs>
-              <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stopColor={lineColor} stopOpacity="0.28" />
-                <stop offset="100%" stopColor={lineColor} stopOpacity="0" />
-              </linearGradient>
-            </defs>
-
-            {/* 网格 */}
-            {model.yTicks.map((v) => (
-              <line
-                key={`y${v}`}
-                x1={PAD.l}
-                x2={PAD.l + model.innerW}
-                y1={model.yAt(v)}
-                y2={model.yAt(v)}
-                stroke="var(--separator)"
-              />
-            ))}
-            {model.xTicks.map((i) => (
-              <line
-                key={`x${i}`}
-                x1={model.xAt(i)}
-                x2={model.xAt(i)}
-                y1={PAD.t}
-                y2={PAD.t + model.innerH}
-                stroke="var(--separator)"
-              />
-            ))}
-
-            {mode === 'area' ? (
-              <>
-                <path d={model.area} fill={`url(#${gradientId})`} />
-                <path d={model.line} fill="none" stroke={lineColor} strokeWidth="1.75" strokeLinejoin="round" />
-              </>
-            ) : (
-              <g>
-                {bars.map((b, i) => {
-                  const up = b.close >= b.open
-                  const color = up ? 'var(--up)' : 'var(--down)'
-                  const x = model.xAt(i)
-                  const bodyW = Math.max(1, model.step * 0.7)
-                  const top = model.yAt(Math.max(b.open, b.close))
-                  const bottom = model.yAt(Math.min(b.open, b.close))
-                  return (
-                    <g key={b.date}>
-                      <line x1={x} x2={x} y1={model.yAt(b.high)} y2={model.yAt(b.low)} stroke={color} />
-                      <rect x={x - bodyW / 2} y={top} width={bodyW} height={Math.max(1, bottom - top)} fill={color} />
-                    </g>
-                  )
-                })}
-              </g>
-            )}
-
-            {/* 坐标轴 */}
-            <line
-              x1={PAD.l + model.innerW}
-              x2={PAD.l + model.innerW}
-              y1={PAD.t}
-              y2={PAD.t + model.innerH}
-              stroke="var(--border)"
-            />
-            <line
-              x1={PAD.l}
-              x2={PAD.l + model.innerW}
-              y1={PAD.t + model.innerH}
-              y2={PAD.t + model.innerH}
-              stroke="var(--border)"
-            />
-            {model.yTicks.map((v) => (
-              <text
-                key={`yl${v}`}
-                x={model.w - 8}
-                y={model.yAt(v) + 4}
-                textAnchor="end"
-                className="num fill-muted text-[11px]"
-              >
-                {axisPrice(v)}
-              </text>
-            ))}
-            {model.xTicks.map((i) => (
-              <text
-                key={`xl${i}`}
-                x={model.xAt(i)}
-                y={model.h - 8}
-                textAnchor="middle"
-                className="num fill-muted text-[11px]"
-              >
-                {axisDate(bars[i].date, bars.length)}
-              </text>
-            ))}
-
-            {/* 最新价标签 */}
-            <line
-              x1={PAD.l}
-              x2={PAD.l + model.innerW}
-              y1={model.yAt(lastBar.close)}
-              y2={model.yAt(lastBar.close)}
-              stroke={lineColor}
-              strokeDasharray="2 3"
-              opacity="0.7"
-            />
-            <AxisTag
-              x={PAD.l + model.innerW}
-              y={model.yAt(lastBar.close)}
-              fill={lineColor}
-              text={axisPrice(lastBar.close)}
-            />
-
-            {/* 十字光标 */}
-            {hover != null ? (
-              <g pointerEvents="none">
-                <line
-                  x1={model.xAt(hover)}
-                  x2={model.xAt(hover)}
-                  y1={PAD.t}
-                  y2={PAD.t + model.innerH}
-                  stroke="var(--muted)"
-                  strokeDasharray="4 4"
-                />
-                <line
-                  x1={PAD.l}
-                  x2={PAD.l + model.innerW}
-                  y1={model.yAt(bar.close)}
-                  y2={model.yAt(bar.close)}
-                  stroke="var(--muted)"
-                  strokeDasharray="4 4"
-                />
-                {mode === 'area' ? (
-                  <circle
-                    cx={model.xAt(hover)}
-                    cy={model.yAt(bar.close)}
-                    r="4"
-                    fill={lineColor}
-                    stroke="var(--surface)"
-                    strokeWidth="2"
-                  />
-                ) : null}
-                <AxisTag
-                  x={PAD.l + model.innerW}
-                  y={model.yAt(bar.close)}
-                  fill="var(--surface-tertiary)"
-                  text={axisPrice(bar.close)}
-                  light
-                />
-                <DateTag x={model.xAt(hover)} y={PAD.t + model.innerH} text={bar.date} maxX={PAD.l + model.innerW} />
-              </g>
-            ) : null}
-          </svg>
-        ) : null}
+          <span>
+            <span className="text-muted">{t('priceChart.h')}</span> {priceText(bar.high)}
+          </span>
+          <span>
+            <span className="text-muted">{t('priceChart.l')}</span> {priceText(bar.low)}
+          </span>
+          <span>
+            <span className="text-muted">{t('priceChart.c')}</span> <span className={tone}>{priceText(bar.close)}</span>
+          </span>
+          <span className={tone}>
+            {change >= 0 ? '+' : ''}
+            {change.toFixed(2)}%
+          </span>
+          {bar.volume ? (
+            <span>
+              <span className="text-muted">{t('priceChart.vol')}</span> {volumeText(bar.volume)}
+            </span>
+          ) : null}
+          {MAS.map((ma) => {
+            const v = maValue(ma.n)
+            return v == null ? null : (
+              <span key={ma.n} style={{ color: ma.color }}>
+                MA{ma.n} {priceText(v)}
+              </span>
+            )
+          })}
+        </div>
+      ) : null}
+      <div
+        ref={boxRef}
+        className="relative w-full"
+        style={{ height }}
+        role="img"
+        aria-label={
+          empty
+            ? t('priceChart.noDailyDataPeriod')
+            : t('priceChart.priceChartChangeLast', {
+                date: bars[0].date,
+                date2: bars[bars.length - 1].date,
+                value: (((bars[bars.length - 1].close - bars[0].close) / bars[0].close) * 100).toFixed(1),
+                close: formatPrice(bars[bars.length - 1].close, currency),
+              })
+        }
+      >
+        {empty ? <p className="absolute inset-0 m-0 grid place-items-center text-sm text-muted">{t('priceChart.noDailyDataPeriod')}</p> : null}
       </div>
     </figure>
-  )
-}
-
-function AxisTag({
-  x,
-  y,
-  fill,
-  text,
-  light = false,
-}: {
-  x: number
-  y: number
-  fill: string
-  text: string
-  light?: boolean
-}) {
-  return (
-    <g>
-      <rect x={x + 1} y={y - 10} width={PAD.r - 2} height={20} rx={3} fill={fill} />
-      <text x={x + 8} y={y + 4} className={`num text-[11px] font-medium ${light ? 'fill-foreground' : 'fill-white'}`}>
-        {text}
-      </text>
-    </g>
-  )
-}
-
-function DateTag({ x, y, text, maxX }: { x: number; y: number; text: string; maxX: number }) {
-  const w = 78
-  const left = Math.max(0, Math.min(maxX - w, x - w / 2))
-  return (
-    <g>
-      <rect x={left} y={y + 2} width={w} height={20} rx={3} fill="var(--surface-tertiary)" />
-      <text x={left + w / 2} y={y + 16} textAnchor="middle" className="num fill-foreground text-[11px]">
-        {text}
-      </text>
-    </g>
   )
 }

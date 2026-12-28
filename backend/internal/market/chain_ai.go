@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -46,6 +47,9 @@ type ChainNode struct {
 	// RevenueShare 这一环占本公司营收的百分比：本公司各业务必填，下游 / 需求方只在披露了客户集中度时填
 	RevenueShare *ChainShare `json:"revenueShare,omitempty"`
 	Stocks       []string    `json:"stocks,omitempty"`
+	// Rivals 和本公司这块业务直接竞争的对手代码（同 /api/insight 对手的 code），只在本公司各业务上有；
+	// 由离线标注补进已存的分析（cmd/chainrivals），AI 生成时不填
+	Rivals []string `json:"rivals,omitempty"`
 }
 
 // ChainShare 占本公司营收的百分比（0–100）和对应期间。
@@ -586,4 +590,59 @@ func generateChain(ctx context.Context, id *Identity) *chainRecord {
 	}
 	rec.Status, rec.Data = "ok", data
 	return rec
+}
+
+// SetChainRivals 给已存的公司产业链补上“哪个对手在和哪块业务竞争”：rivals 是 对手代码 → 本公司业务 id 列表。
+// 只改本公司各业务节点的 rivals，其余内容、依据、更新时间都不动（不触发按时间的重新生成）。返回挂上对手的业务数。
+func SetChainRivals(ctx context.Context, key string, rivals map[string][]string) (int, error) {
+	rec, err := chains.getChain(ctx, key)
+	if err != nil {
+		return 0, err
+	}
+	if rec == nil || rec.Status != "ok" {
+		return 0, fmt.Errorf("%s 没有可用的产业链分析", key)
+	}
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Data, &doc); err != nil {
+		return 0, err
+	}
+	var chain map[string]json.RawMessage
+	if err := json.Unmarshal(doc["chain"], &chain); err != nil {
+		return 0, err
+	}
+	var core []map[string]any
+	if err := json.Unmarshal(chain["core"], &core); err != nil {
+		return 0, err
+	}
+	bySegment := map[string][]string{}
+	codes := make([]string, 0, len(rivals))
+	for code := range rivals {
+		codes = append(codes, code)
+	}
+	sort.Strings(codes)
+	for _, code := range codes {
+		for _, seg := range rivals[code] {
+			bySegment[seg] = append(bySegment[seg], code)
+		}
+	}
+	n := 0
+	for _, node := range core {
+		id, _ := node["id"].(string)
+		if list := bySegment[id]; len(list) > 0 {
+			node["rivals"] = list
+			n++
+		} else {
+			delete(node, "rivals")
+		}
+	}
+	if chain["core"], err = json.Marshal(core); err != nil {
+		return 0, err
+	}
+	if doc["chain"], err = json.Marshal(chain); err != nil {
+		return 0, err
+	}
+	if rec.Data, err = json.Marshal(doc); err != nil {
+		return 0, err
+	}
+	return n, chains.putChain(ctx, rec)
 }

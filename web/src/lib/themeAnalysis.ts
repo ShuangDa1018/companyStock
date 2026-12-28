@@ -34,6 +34,8 @@ export type ChainNode = {
   supply?: { level: SupplyLevel; note: Text }
   /** 占本公司营收的百分比（公司图里本公司各业务、披露了集中度的客户） */
   revenueShare?: { pct: number; period: Text }
+  /** 和本公司这块业务直接竞争的对手代码（同 /api/insight 对手的 code），只在公司图的本公司各业务上有 */
+  rivals?: string[]
 }
 
 export type SupplyLevel = 'shortage' | 'tight' | 'balanced' | 'surplus'

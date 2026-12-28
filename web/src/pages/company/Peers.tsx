@@ -9,7 +9,6 @@ import { usSymbolOf } from '../../lib/markets'
 import { useInsight } from './Profile'
 import { NEW_TAB } from '../../lib/openCompany'
 
-const RANK_ROWS = 8
 const TABLE_ROWS = 12
 
 type Tip = { x: number; y: number; peer: Peer } | null
@@ -25,23 +24,26 @@ function boardName(board: NonNullable<Insight['board']>): string {
   return board.name
 }
 
-/** 对手与行业位置：市值座次、定位图、同行表。 */
+/** 估值段末尾的对手与行业位置：座次和市盈率溢价、定位图、同行表。 */
 export function PeerSection({ company }: { company: Company }) {
   const { data: insight, loading, error } = useInsight(company)
   if (loading && !insight) return <Skeleton className="h-64 rounded-xl" />
-  if (error || !insight || insight.peers.length < 2) {
-    return (
-      <p className="m-0 text-sm text-muted">{t('company.peers.noPeerDataCompany')}</p>
-    )
-  }
+  // 放在估值里，拿不到同行就整块不显示
+  if (error || !insight || insight.peers.length < 2) return null
   return (
     <div className="space-y-5">
       <Intro company={company} insight={insight} />
-      <RankBars insight={insight} currency={company.currency} />
-      {insight.fields.growth && insight.fields.margin ? (
-        <PositionMap insight={insight} currency={company.currency} />
-      ) : null}
-      <PeerTable insight={insight} currency={company.currency} />
+      {insight.board?.code === 'rivals' ? (
+        // 直接对手只有几家，散点图撑不起来；用对比矩阵逐项看差距
+        <RivalBoard insight={insight} currency={company.currency} />
+      ) : (
+        <>
+          {insight.fields.growth && insight.fields.margin ? (
+            <PositionMap insight={insight} currency={company.currency} />
+          ) : null}
+          <PeerTable insight={insight} currency={company.currency} />
+        </>
+      )}
     </div>
   )
 }
@@ -90,75 +92,6 @@ function Intro({ company, insight }: { company: Company; insight: Insight }) {
     )
   }
   return <p className="m-0 max-w-[72ch] text-sm leading-relaxed text-foreground/90">{parts.join('')}</p>
-}
-
-/** 市值座次：前 8 家 + 自己（不在前 8 时追加在末尾并标出名次）。 */
-function RankBars({ insight, currency }: { insight: Insight; currency: string }) {
-  const rows = useMemo(() => {
-    const ranked = insight.peers.filter((peer) => peer.marketCap != null)
-    const top = ranked.slice(0, RANK_ROWS)
-    const selfIndex = ranked.findIndex((peer) => peer.self)
-    const extra = selfIndex >= RANK_ROWS ? [{ peer: ranked[selfIndex], rank: insight.rank ?? selfIndex + 1 }] : []
-    return { top: top.map((peer, i) => ({ peer, rank: i + 1 })), extra }
-  }, [insight])
-  const max = rows.top[0]?.peer.marketCap ?? 1
-
-  const Row = ({ peer, rank }: { peer: Peer; rank: number }) => (
-    <li className="grid grid-cols-[1.5rem_minmax(5rem,8rem)_1fr_auto] items-center gap-2 py-1">
-      <span className="num text-right text-xs text-muted">{rank}</span>
-      <Link
-        to={`/c/${peer.secid}`} {...NEW_TAB}
-        className={`truncate text-sm no-underline hover:text-link ${peer.self ? 'font-semibold text-foreground' : 'text-foreground/85'}`}
-      >
-        {peerName(peer)}
-      </Link>
-      <div
-        className="h-3"
-        title={[
-          `${peerName(peer)} ${t('company.peers.marketCap')} ${formatMoney(peer.marketCap, currency)}`,
-          peer.rivalry ? (isEn() ? peer.rivalry.en : peer.rivalry.zh) : '',
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-      >
-        <div
-          className="h-3 rounded-r"
-          style={{
-            width: `${Math.max(1, ((peer.marketCap ?? 0) / max) * 100)}%`,
-            background: peer.self ? 'var(--accent)' : 'color-mix(in oklab, var(--muted) 45%, transparent)',
-          }}
-        />
-      </div>
-      <span className="num w-24 text-right text-xs whitespace-nowrap text-muted">{formatAmount(peer.marketCap)}</span>
-    </li>
-  )
-
-  return (
-    <figure className="m-0">
-      <figcaption className="mb-2 flex items-baseline justify-between text-sm font-medium">
-        <span>{t('company.peers.marketCapRanking')}</span>
-        <span className="text-[11px] font-normal text-muted">
-          {t('company.peers.currency')}
-          {currencyName(currency) || currency}
-        </span>
-      </figcaption>
-      <ol className="m-0 list-none p-0">
-        {rows.top.map((row) => (
-          <Row key={row.peer.secid} {...row} />
-        ))}
-        {rows.extra.length ? (
-          <>
-            <li aria-hidden className="py-0.5 pl-8 text-xs text-muted">
-              ⋯
-            </li>
-            {rows.extra.map((row) => (
-              <Row key={row.peer.secid} {...row} />
-            ))}
-          </>
-        ) : null}
-      </ol>
-    </figure>
-  )
 }
 
 const W = 640
@@ -427,6 +360,114 @@ function TipRow({ label, value }: { label: string; value: string }) {
   )
 }
 
+type BoardCol = {
+  key: string
+  label: string
+  value: (p: Peer) => number | null
+  format: (v: number | null) => string
+  /** 市盈率越低越便宜，名次按从低到高排 */
+  lowFirst?: boolean
+}
+
+/**
+ * 直接对手的对比矩阵：每项指标一列，格子里是数字加一根横条（按这一列的最大值归一），
+ * 本公司那行高亮、表头写本公司在这一项的名次。负数（如营收下滑）画成红色短条。
+ */
+function RivalBoard({ insight, currency }: { insight: Insight; currency: string }) {
+  const peers = insight.peers
+  const { growth, margin, roe, revenue } = insight.fields
+  const money = isEn() ? currency : currencyName(currency) || currency
+  const cols: BoardCol[] = [
+    { key: 'cap', label: t('company.peers.marketCapIn', { currency: money }), value: (p) => p.marketCap, format: formatAmount },
+    ...(revenue ? [{ key: 'rev', label: t('company.peers.annualRevenue'), value: (p: Peer) => p.revenue, format: formatAmount }] : []),
+    ...(growth ? [{ key: 'g', label: t('company.peers.revenueYoy2'), value: (p: Peer) => p.revenueGrowth, format: formatYoY }] : []),
+    ...(margin ? [{ key: 'm', label: t('company.peers.netMargin2'), value: (p: Peer) => p.netMargin, format: formatPct }] : []),
+    ...(roe ? [{ key: 'roe', label: t('company.peers.roe'), value: (p: Peer) => p.roe, format: formatPct }] : []),
+    {
+      key: 'pe',
+      label: t('company.peers.pE'),
+      value: (p) => (p.pe != null && p.pe > 0 ? p.pe : null),
+      format: formatMultiple,
+      lowFirst: true,
+    },
+  ]
+  const stats = cols.map((col) => {
+    const values = peers.map(col.value).filter((v): v is number => v != null && Number.isFinite(v))
+    // 轴长取最大值，但不超过中位数的 3 倍：一家极端值（如 900 倍市盈率）不该把其余全压扁，超出的标“›”
+    const abs = values.map(Math.abs).sort((a, b) => a - b)
+    const mid = abs.length ? abs[Math.floor(abs.length / 2)] : 0
+    const max = Math.min(Math.max(...abs, 0), mid > 0 ? mid * 3 : Infinity)
+    const self = peers.find((p) => p.self)
+    const mine = self ? col.value(self) : null
+    const sorted = [...values].sort((a, b) => (col.lowFirst ? a - b : b - a))
+    const rank = mine == null ? null : sorted.indexOf(mine) + 1
+    return { max, rank, total: values.length }
+  })
+  const template = { gridTemplateColumns: `minmax(11rem,1.5fr) repeat(${cols.length}, minmax(5.5rem,1fr))` }
+  return (
+    <div>
+      <p className="m-0 mb-2 text-sm font-medium">{t('company.peers.rivalComparison')}</p>
+      <div className="overflow-x-auto">
+        <div className="min-w-[640px]">
+          <div className="grid items-end gap-x-4 border-b border-separator px-3 pb-2" style={template}>
+            <span className="text-xs text-muted">{t('company.peers.company')}</span>
+            {cols.map((col, i) => (
+              <div key={col.key} className="text-xs">
+                <div className="text-muted">{col.label}</div>
+                {stats[i].rank ? (
+                  <div className="num mt-0.5 font-medium text-accent">
+                    {col.lowFirst
+                      ? t('company.peers.cheapRank', { rank: stats[i].rank!, total: stats[i].total })
+                      : t('company.peers.rankOf', { rank: stats[i].rank!, total: stats[i].total })}
+                  </div>
+                ) : null}
+              </div>
+            ))}
+          </div>
+          {peers.map((peer) => (
+            <div
+              key={peer.secid}
+              className={`grid items-center gap-x-4 border-b border-separator px-3 py-2.5 last:border-0 ${peer.self ? 'rounded-lg bg-accent/8' : ''}`}
+              style={template}
+            >
+              <div className="min-w-0">
+                <Link
+                  to={`/c/${peer.secid}`}
+                  {...NEW_TAB}
+                  className={`block truncate text-sm no-underline hover:text-link ${peer.self ? 'font-semibold text-foreground' : 'text-foreground'}`}
+                >
+                  {peerName(peer)}
+                </Link>
+                {peer.rivalry ? (
+                  <span className="mt-0.5 block text-[11px] leading-snug text-muted">{isEn() ? peer.rivalry.en : peer.rivalry.zh}</span>
+                ) : null}
+              </div>
+              {cols.map((col, i) => {
+                const v = col.value(peer)
+                const over = v != null && Math.abs(v) > stats[i].max
+                const width = v != null && stats[i].max > 0 ? Math.max((Math.min(Math.abs(v), stats[i].max) / stats[i].max) * 100, 2) : 0
+                const bar = v != null && v < 0 ? 'bg-down' : peer.self ? 'bg-accent' : 'bg-muted/45'
+                return (
+                  <div key={col.key}>
+                    <div className={`num text-sm ${peer.self ? 'font-semibold' : ''}`}>
+                      {col.format(v)}
+                      {over ? <span className="text-muted"> ›</span> : null}
+                    </div>
+                    <div className="mt-1 h-1.5 rounded-full bg-surface-tertiary">
+                      {width ? <div className={`h-1.5 rounded-full ${bar}`} style={{ width: `${width}%` }} /> : null}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
+      <p className="m-0 mt-2 text-[11px] text-muted">{t('company.peers.boardNote')}</p>
+    </div>
+  )
+}
+
 function PeerTable({ insight, currency }: { insight: Insight; currency: string }) {
   const rows = useMemo(() => {
     const top = insight.peers.slice(0, TABLE_ROWS)
@@ -499,156 +540,6 @@ function PeerTable({ insight, currency }: { insight: Insight; currency: string }
           {t('company.peers.roeAnnualizedPartialYear')}
         </p>
       ) : null}
-    </div>
-  )
-}
-
-export type PeerMedians = {
-  pe: number | null
-  revenueGrowth: number | null
-  netMargin: number | null
-  roe: number | null
-  /** 参与计算的同行家数 */
-  count: number
-}
-
-function median(values: (number | null)[]): number | null {
-  const list = values.filter((value): value is number => value != null && Number.isFinite(value)).sort((a, b) => a - b)
-  if (list.length < 3) return null
-  const mid = Math.floor(list.length / 2)
-  return list.length % 2 ? list[mid] : (list[mid - 1] + list[mid]) / 2
-}
-
-/** 同行中位数（不含自己；市盈率只算盈利的公司）。拿不到同行时返回 null。 */
-export function usePeerMedians(company: Company): PeerMedians | null {
-  const { data } = useInsight(company)
-  return useMemo(() => {
-    const others = data?.peers.filter((peer) => !peer.self) ?? []
-    if (others.length < 3) return null
-    return {
-      pe: median(others.map((peer) => (peer.pe != null && peer.pe > 0 ? peer.pe : null))),
-      revenueGrowth: median(others.map((peer) => peer.revenueGrowth)),
-      netMargin: median(others.map((peer) => peer.netMargin)),
-      roe: median(others.map((peer) => peer.roe)),
-      count: others.length,
-    }
-  }, [data])
-}
-
-/**
- * 估值段：市盈率和同行放在一起比。自己、同行中位数、市值最大的几家。
- * 极端高的市盈率压到轴尾并标“›”，避免一家把其余全挤扁。
- */
-export function PeerPeBars({ company }: { company: Company }) {
-  const { data } = useInsight(company)
-  const medians = usePeerMedians(company)
-  if (!data || !medians?.pe || company.pe == null) return null
-  // 亏损或没有市盈率的同行画不出柱，只计数不占行
-  const others = data.peers.filter((peer) => !peer.self).slice(0, 8)
-  const priced = others.filter((peer) => peer.pe != null && peer.pe > 0)
-  const skipped = others.length - priced.length
-  const rows: { key: string; name: string; pe: number | null; kind: 'self' | 'median' | 'peer'; secid?: string }[] = [
-    { key: 'self', name: companyName(company), pe: company.pe, kind: 'self' },
-    {
-      key: 'median',
-      name: t('company.peers.peerMedian', { count: medians.count }),
-      pe: medians.pe,
-      kind: 'median',
-    },
-    ...priced.slice(0, 5).map((peer) => ({
-      key: peer.secid,
-      name: peerName(peer),
-      pe: peer.pe,
-      kind: 'peer' as const,
-      secid: peer.secid,
-    })),
-  ]
-  const positive = rows.map((row) => row.pe).filter((pe): pe is number => pe != null && pe > 0)
-  const limit = Math.min(Math.max(...positive), medians.pe * 3)
-  return (
-    <figure className="m-0 mt-4">
-      <figcaption className="mb-2 text-sm font-medium">{t('company.peers.pEVsPeers')}</figcaption>
-      <ul className="m-0 list-none p-0">
-        {rows.map((row) => {
-          const pe = row.pe
-          const over = pe != null && pe > limit
-          const width = pe != null && pe > 0 ? (Math.min(pe, limit) / limit) * 100 : 0
-          const color =
-            row.kind === 'self'
-              ? 'var(--accent)'
-              : row.kind === 'median'
-                ? 'color-mix(in oklab, var(--foreground) 55%, transparent)'
-                : 'color-mix(in oklab, var(--muted) 45%, transparent)'
-          return (
-            <li key={row.key} className="grid grid-cols-[minmax(5rem,9rem)_1fr_4.5rem] items-center gap-2 py-1">
-              {row.secid ? (
-                <Link
-                  to={`/c/${row.secid}`} {...NEW_TAB}
-                  className="truncate text-sm text-foreground/85 no-underline hover:text-link"
-                >
-                  {row.name}
-                </Link>
-              ) : (
-                <span className={`truncate text-sm ${row.kind === 'self' ? 'font-semibold' : ''}`}>{row.name}</span>
-              )}
-              <div className="h-3">
-                {width ? (
-                  <div className="h-3 rounded-r" style={{ width: `${Math.max(width, 1)}%`, background: color }} />
-                ) : null}
-              </div>
-              <span className="num text-right text-xs text-muted">
-                {formatMultiple(pe)}
-                {over ? ' ›' : ''}
-              </span>
-            </li>
-          )
-        })}
-      </ul>
-      <p className="m-0 mt-1 text-[11px] text-muted">
-        {t('company.peers.peBarsCaption', {
-          skippedNote: skipped > 0 ? t('company.peers.skippedNote', { skipped }) : '',
-        })}
-      </p>
-    </figure>
-  )
-}
-
-/** 盈利段：和同行中位数逐项对比（只有 A 股同行带这些字段）。 */
-export function PeerCompare({ company }: { company: Company }) {
-  const medians = usePeerMedians(company)
-  if (!medians) return null
-  const rows = [
-    { label: t('company.peers.revenueYoy2'), self: company.revenueGrowth, peer: medians.revenueGrowth, signed: true },
-    { label: t('company.peers.netMargin2'), self: company.netMargin, peer: medians.netMargin, signed: false },
-    { label: t('company.peers.roe'), self: company.roe, peer: medians.roe, signed: false },
-  ].filter((row) => row.self != null && row.peer != null)
-  if (!rows.length) return null
-  return (
-    <div className="mt-4 rounded-lg bg-surface-secondary p-3">
-      <p className="m-0 mb-2 text-xs text-muted">
-        {t('company.peers.vsPeerMedianPeers', { count: medians.count })}
-      </p>
-      <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-3">
-        {rows.map((row) => {
-          const diff = (row.self as number) - (row.peer as number)
-          const better = diff >= 0
-          return (
-            <li key={row.label}>
-              <p className="m-0 text-xs text-muted">{row.label}</p>
-              <p className="num m-0 mt-0.5 text-sm">
-                <b className="font-medium">{formatPct(row.self, row.signed)}</b>
-                <span className="text-muted"> vs {formatPct(row.peer, row.signed)}</span>
-              </p>
-              <p className={`m-0 text-[11px] ${better ? 'text-success' : 'text-warning'}`}>
-                {t('company.peers.ptsVsPeers', {
-                  direction: better ? t('company.peers.above') : t('company.peers.below'),
-                  diff: (Math.abs(diff) * 100).toFixed(1),
-                })}
-              </p>
-            </li>
-          )
-        })}
-      </ul>
     </div>
   )
 }

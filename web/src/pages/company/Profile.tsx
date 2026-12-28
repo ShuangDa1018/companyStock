@@ -47,39 +47,33 @@ export function briefOf(
   return { headline: first, summary: rest || null, fromProfile: true }
 }
 
-/** 生意段开头：一句话看懂公司做什么 + 常被归入的题材。 */
+/**
+ * 生意段开头（没有 AI 总结时）：
+ * A 股用公司披露的主营业务（一句话 + 经营模式）；其余只有简介原文时，直接放“公司简介”，不硬拆出一句话标题。
+ */
 export function CompanyBrief({ company }: { company: Company }) {
   const { data: insight, loading } = useInsight(company)
   const en = useUsEnglish(company)
   const usEnglish = isEn() && company.kind === 'US'
   const brief = briefOf(company, insight, en)
-  // 题材标签只有中文，英文模式的美股不显示
-  const tags = usEnglish ? [] : (insight?.tags.slice(0, 8) ?? [])
   const pending = usEnglish ? !en : loading && !insight && !company.profile
+  const about = usEnglish ? en?.description?.trim() : company.profile?.trim()
 
-  return (
-    <div className="mb-4 space-y-4">
-      <div className="rounded-xl bg-surface-secondary p-4">
-        <p className="m-0 text-xs text-muted">{t('company.profile.oneLine')}</p>
-        {pending ? (
-          <Skeleton className="mt-2 h-6 w-2/3 rounded-md" />
-        ) : (
-          <p className="m-0 mt-1 text-lg font-semibold leading-snug">{brief.headline ?? company.name}</p>
-        )}
-        {brief.summary ? <Paragraph text={brief.summary} /> : null}
+  if (pending) return <Skeleton className="mb-4 h-24 rounded-xl" />
+  if (brief.fromProfile) {
+    return about ? (
+      <div className="mb-4 rounded-xl bg-surface-secondary p-4">
+        <p className="m-0 text-xs text-muted">{t('company.sections.about')}</p>
+        <Paragraph text={about} />
       </div>
-
-      {/* 卖什么、和谁竞争在下面的“钱从哪来”和“对手与位置”里有完整版，这里只留题材标签 */}
-      {tags.length ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-xs text-muted">{t('company.profile.oftenGroupedUnder')}</span>
-          {tags.map((tag) => (
-            <span key={tag} className="rounded-md bg-surface-secondary px-2 py-0.5 text-xs text-foreground/85">
-              {tag}
-            </span>
-          ))}
-        </div>
-      ) : null}
+    ) : null
+  }
+  if (!brief.headline) return null
+  return (
+    <div className="mb-4 rounded-xl bg-surface-secondary p-4">
+      <p className="m-0 text-xs text-muted">{t('company.profile.oneLine')}</p>
+      <p className="m-0 mt-1 text-lg font-semibold leading-snug">{brief.headline}</p>
+      {brief.summary ? <Paragraph text={brief.summary} /> : null}
     </div>
   )
 }

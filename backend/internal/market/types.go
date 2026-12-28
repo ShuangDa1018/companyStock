@@ -19,6 +19,8 @@ type Bar struct {
 	Close float64 `json:"close"`
 	High  float64 `json:"high"`
 	Low   float64 `json:"low"`
+	// Volume 成交量（股）；源没给时为 0。
+	Volume float64 `json:"volume,omitempty"`
 }
 
 type YearPoint struct {

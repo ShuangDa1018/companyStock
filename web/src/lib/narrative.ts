@@ -122,19 +122,15 @@ export function buildStory(company: Company, score: ScoreResult): Story {
     risks: risksOf(company),
     sections: [
       { id: 'business', index: '01', title: t('narrative.business'), paragraphs: [] },
-      { id: 'peers', index: '02', title: t('narrative.peersPosition'), paragraphs: [] },
       {
         id: 'price',
         index: '03',
         title: t('narrative.price'),
-        paragraphs: [detail(score, 'entry')].filter(Boolean),
+        // 估值结论（贵不贵）和价格位置放在一起，不再单列“估值”
+        paragraphs: [detail(score, 'entry'), detail(score, 'valuation')].filter(Boolean),
       },
-      {
-        id: 'valuation',
-        index: '04',
-        title: t('narrative.valuation'),
-        paragraphs: [detail(score, 'valuation')].filter(Boolean),
-      },
+      // 竞争对手：有 AI 产业链且标了对手时对手已挂在图上，这一段不渲染（见 sections.tsx）
+      { id: 'peers', index: '04', title: t('narrative.valuationPeers'), paragraphs: [] },
       { id: 'profit', index: '05', title: t('narrative.profitGrowth'), paragraphs: [growth].filter(Boolean) },
       {
         id: 'health',

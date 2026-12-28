@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { t } from '../../lib/i18n'
 import { registerStockNames } from '../../lib/stocks'
 import type { ThemeAnalysis } from '../../lib/themeAnalysis'
-import { Analysis } from '../sectors/AnalysisView'
+import { BullBear } from '../sectors/AnalysisView'
 
 /** /api/chain 的返回，见 backend/internal/market/chain_ai.go */
 export type ChainResult = {
@@ -16,22 +16,29 @@ export type ChainResult = {
 /** 有内容可显示（不是“没配 AI”）时才在公司页放这一节 */
 export const showChain = (data: ChainResult | undefined) => data != null && data.status !== 'disabled'
 
+/** 生成好了的分析；股票名先登记，产业链图里的代码才显示成名字 */
+export function readyAnalysis(data: ChainResult | undefined) {
+  if (data?.status !== 'ok' || !data.analysis) return undefined
+  const { names, ...rest } = data.analysis
+  if (names) registerStockNames(names)
+  return { ...rest, updated: data.generated ?? '' }
+}
+
 /**
- * 公司的 AI 产业链分析：格式和投资主题、行业分析相同（4 列产业链 + 逻辑、驱动、风险、跟踪指标）。
- * 后台第一次生成要一两分钟，期间显示占位并定时刷新（刷新由调用方的 useApi 负责）。
+ * 公司页“看多与看空”一节。产业链图本身在“生意”开头（CompanyChainMap）。
+ * 后台第一次生成要一两分钟，期间这一节显示占位并定时刷新（刷新由调用方的 useApi 负责）。
  */
-export function CompanyChain({ data, name }: { data: ChainResult; name: string }) {
-  if (data.status === 'ok' && data.analysis) {
-    const { names, ...rest } = data.analysis
-    if (names) registerStockNames(names)
+export function CompanyChain({ data }: { data: ChainResult }) {
+  const analysis = readyAnalysis(data)
+  if (analysis) {
     const basis = (data.basis ?? '')
       .split(' · ')
       .map((part) => (part === 'web' ? t('company.chain.web') : part))
       .filter(Boolean)
       .join(' · ')
     return (
-      <div className="-mt-6">
-        <Analysis analysis={{ ...rest, updated: data.generated ?? '' }} self={name} />
+      <div>
+        <BullBear analysis={analysis} />
         {basis ? <p className="m-0 mt-4 text-xs text-muted">{t('company.chain.basis', { basis })}</p> : null}
       </div>
     )

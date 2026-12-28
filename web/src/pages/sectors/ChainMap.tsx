@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { t } from '../../lib/i18n'
+import type { Peer } from '../../../shared/types'
+import { isEn, t } from '../../lib/i18n'
 import { NEW_TAB } from '../../lib/openCompany'
 import { pick, stockName, ticker } from '../../lib/stocks'
 import type { ChainEdge, ChainLayer, ChainNode, SupplyLevel } from '../../lib/themeAnalysis'
@@ -61,6 +62,7 @@ export function ChainMap({
   colWidth,
   badges,
   onActiveChange,
+  peers,
 }: {
   layers: ChainLayer[]
   edges: ChainEdge[]
@@ -74,6 +76,8 @@ export function ChainMap({
   badges?: Map<string, string>
   /** 悬停的节点变化时通知外部 */
   onActiveChange?: (id: string | null) => void
+  /** 公司图：本公司和直接对手的行情财务（/api/insight 的 peers）。节点上 rivals 列的对手据此显示名字和对比 */
+  peers?: Peer[]
 }) {
   const wrap = useRef<HTMLDivElement>(null)
   const nodeEls = useRef(new Map<string, HTMLElement>())
@@ -86,6 +90,8 @@ export function ChainMap({
   }
 
   const gap = compact ? GAP_COMPACT : GAP
+  const peerByCode = new Map((peers ?? []).map((peer) => [peer.code, peer]))
+  const rivalsOf = (node?: ChainNode) => (node?.rivals ?? []).map((code) => peerByCode.get(code)).filter((p): p is Peer => p != null)
   const column = new Map<string, number>()
   const nodeById = new Map<string, ChainNode>()
   layers.forEach((layer, i) =>
@@ -321,10 +327,33 @@ export function ChainMap({
         </div>
       </div>
       {active ? (
-        <DetailCard area={wrap.current ?? undefined} anchor={nodeEls.current.get(active)} node={nodeById.get(active)} edges={edges} nodeById={nodeById} />
+        <DetailCard
+          area={wrap.current ?? undefined}
+          anchor={nodeEls.current.get(active)}
+          node={nodeById.get(active)}
+          edges={edges}
+          nodeById={nodeById}
+          rivals={rivalsOf(nodeById.get(active))}
+        />
       ) : null}
     </div>
   )
+}
+
+/** 对手的名字：中文界面用中文名，英文界面有英文名就用英文名 */
+function peerLabel(peer: Peer): string {
+  return shortName(isEn() && peer.nameEn ? peer.nameEn : peer.name)
+}
+
+/** 去掉名字末尾的公司形式和股票类别：Spotify Technology S.A. → Spotify，谷歌-A → 谷歌，美团-W → 美团 */
+const SUFFIX = /[\s,]+(Inc|Corp|Corporation|Co|Company|Ltd|Limited|plc|S\.?A|N\.?V|AG|SE|Holdings?|Group|Technology|Technologies|Class [A-C])\.?$/i
+function shortName(name: string): string {
+  let out = name.trim()
+  for (let prev = ''; prev !== out; ) {
+    prev = out
+    out = out.replace(SUFFIX, '').replace(/-(A|B|C|W|SW|S)$/, '')
+  }
+  return out || name
 }
 
 /** 占营收百分比：数字加一条进度条；compact 用在图上的卡片里 */
@@ -348,6 +377,8 @@ function ShareBar({ share, compact }: { share: NonNullable<ChainNode['revenueSha
 }
 
 /** 金额类的行在详情卡里加粗高亮 */
+const SHARE_LABEL = /占比|份额|share|mix/i
+const MARKET_SHARE = /份额|市占|market share/i
 const MONEY_LABEL = /金额|收入|营收|采购|合同|revenue|sales|spend|contract/i
 
 /** 供需状态的颜色：紧缺红、偏紧橙、平衡灰、过剩蓝 */
@@ -398,6 +429,7 @@ function DetailCard({
   node,
   edges,
   nodeById,
+  rivals = [],
 }: {
   /** 整张图的容器：用来找连线文字的位置，弹框尽量不压住它们 */
   area?: HTMLElement
@@ -405,6 +437,8 @@ function DetailCard({
   node?: ChainNode
   edges: ChainEdge[]
   nodeById: Map<string, ChainNode>
+  /** 在这块业务上竞争的对手，只列名字 */
+  rivals?: Peer[]
 }) {
   const card = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
@@ -416,7 +450,7 @@ function DetailCard({
     y2: number
   } | null>(null)
   const links = node ? edges.filter((edge) => (edge.from === node.id || edge.to === node.id) && (edge.detail || edge.label)) : []
-  const hasDetail = node != null && (node.detail != null || (node.facts?.length ?? 0) > 0 || links.some((edge) => edge.detail))
+  const hasDetail = node != null && (node.detail != null || (node.facts?.length ?? 0) > 0 || links.some((edge) => edge.detail) || rivals.length > 0)
 
   useLayoutEffect(() => {
     if (!hasDetail || !anchor) return
@@ -482,6 +516,11 @@ function DetailCard({
   }, [anchor, area, node, hasDetail])
 
   if (!hasDetail || !node) return null
+  // 已经有“占营收”进度条时，不再列“占比/份额”这类口径各异的百分比（常是别的季度或业务内部构成，放一起容易看混）；
+  // 真正讲市场份额的（值里写了“份额/市占”）保留
+  const facts = (node.facts ?? []).filter(
+    (fact) => !(node.revenueShare && SHARE_LABEL.test(fact.label.zh + ' ' + fact.label.en) && !MARKET_SHARE.test(fact.value.zh + ' ' + fact.value.en)),
+  )
   return createPortal(
     <>
       {pos && lead ? (
@@ -503,10 +542,22 @@ function DetailCard({
       >
         <div className="text-sm font-semibold">{pick(node.label)}</div>
         {node.role ? <div className="mt-0.5 text-xs text-muted">{pick(node.role)}</div> : null}
-        {node.revenueShare ? <ShareBar share={node.revenueShare} /> : null}
-        {node.facts?.length ? (
+        {node.revenueShare ? (
+          <div className="mt-2 text-[12.5px]">
+            <span className="text-muted">{t('sectors.share.label')} </span>
+            <span className="num font-semibold text-accent">{node.revenueShare.pct < 0.1 ? '<0.1' : node.revenueShare.pct}%</span>
+            <span className="text-muted"> · {pick(node.revenueShare.period)}</span>
+          </div>
+        ) : null}
+        {rivals.length ? (
+          <div className="mt-2 text-xs leading-relaxed">
+            <span className="text-muted">{t('sectors.rivals.label')}：</span>
+            {rivals.map(peerLabel).join(isEn() ? ', ' : '、')}
+          </div>
+        ) : null}
+        {facts.length ? (
           <dl className="m-0 mt-2.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[12.5px] leading-snug">
-            {node.facts.map((fact, i) => (
+            {facts.map((fact, i) => (
               <div key={i} className="contents">
                 <dt className="whitespace-nowrap text-muted">{pick(fact.label)}</dt>
                 <dd className={`m-0 ${MONEY_LABEL.test(fact.label.zh + ' ' + fact.label.en) ? 'font-semibold text-accent' : 'font-medium'}`}>

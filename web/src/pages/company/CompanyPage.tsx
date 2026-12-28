@@ -14,13 +14,13 @@ import { canSeeScores } from '../../lib/membership'
 import { buildStory } from '../../lib/narrative'
 import { remember } from '../../lib/recent'
 import { scoreCompany } from '../../lib/score'
-import { type ChainResult, CompanyChain, showChain } from './CompanyChain'
+import { type ChainResult, CompanyChain, readyAnalysis, showChain } from './CompanyChain'
 import { KeyStats } from './KeyStats'
 import { CompanyNews } from './News'
 import { LockedScoreCard, ScoreCard } from './ScoreCard'
 import { SectionNav } from './SectionNav'
 import { Paragraph } from './Paragraph'
-import { SECTION_SLOTS } from './sections'
+import { SECTION_SLOTS, type SlotContext } from './sections'
 import { SymbolHeader } from './SymbolHeader'
 
 export default function CompanyPage() {
@@ -41,6 +41,13 @@ export default function CompanyPage() {
   )
 }
 
+/** 公司页的几节：主营业务 → 股价与机构预期 → 财务（竞争对手——没挂到产业链图上时、盈利成长、财务健康）。之后是看多与看空 */
+const GROUPS: { id: string; title?: () => string; parts: string[] }[] = [
+  { id: 'business', parts: ['business'] },
+  { id: 'market', title: () => t('company.groups.market'), parts: ['price', 'consensus'] },
+  { id: 'finance', title: () => t('company.groups.finance'), parts: ['peers', 'profit', 'health'] },
+]
+
 function Dossier({ company }: { company: Company }) {
   const score = useMemo(() => scoreCompany(company), [company])
   const aside = useScrollingSticky<HTMLElement>()
@@ -53,16 +60,29 @@ function Dossier({ company }: { company: Company }) {
   const chain = useApi<ChainResult>(chainPath, { refreshMs: chainPending ? 8000 : null })
   useEffect(() => setChainPending(chain.data?.status === 'pending'), [chain.data])
   const hasChain = showChain(chain.data)
+  const analysis = readyAnalysis(chain.data)
+  const selfName = isEn() ? (company.englishName ?? company.name) : company.name
+  // 产业链图生成好以后挪进“主营业务”，这一节只剩看多/看空；还在生成或要登录时仍叫“产业链”
+  const chainTitle = analysis ? t('company.chain.bullBear') : t('company.chain.title')
+  const ctx: SlotContext = analysis ? { chain: { analysis, self: selfName } } : {}
   // 没有文字也没有图表的段落直接不渲染
-  const sections = story.sections
-    .map((section) => ({ section, slot: SECTION_SLOTS[section.id]?.(company) ?? {} }))
+  const parts = story.sections
+    .map((section) => ({ section, slot: SECTION_SLOTS[section.id]?.(company, ctx) ?? {} }))
     .filter(({ section, slot }) => section.paragraphs.length || slot.before || slot.after)
-    // 段落可能被跳过，序号按实际渲染的位置重排
-    .map(({ section, slot }, i) => ({ section: { ...section, index: String(i + 1).padStart(2, '0') }, slot }))
+  // 相关的段落并成一节（见 GROUPS）；只剩一段时直接用那段的标题，序号按实际渲染的位置重排
+  const sections = GROUPS.map((group) => ({ group, parts: parts.filter(({ section }) => group.parts.includes(section.id)) }))
+    .filter(({ parts }) => parts.length)
+    .map(({ group, parts }, i) => ({
+      id: group.id,
+      index: String(i + 1).padStart(2, '0'),
+      title: parts.length > 1 && group.title ? group.title() : parts[0].section.title,
+      parts,
+    }))
   const nav = [
-    ...sections.map(({ section }) => ({ id: section.id, label: section.title })),
-    ...(hasChain ? [{ id: 'chain', label: t('company.chain.title') }] : []),
-    { id: 'risks', label: t('company.companyPage.risks') },
+    ...sections.map((section) => ({ id: section.id, label: section.title })),
+    ...(hasChain ? [{ id: 'chain', label: chainTitle }] : []),
+    // 有产业链分析时风险已在其中（主要风险），不再单列按规则生成的几条
+    ...(analysis ? [] : [{ id: 'risks', label: t('company.companyPage.risks') }]),
   ]
 
   return (
@@ -77,24 +97,29 @@ function Dossier({ company }: { company: Company }) {
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-4">
-          {sections.map(({ section, slot }) => {
-            return (
-              <Panel key={section.id} id={section.id} index={section.index} title={section.title}>
-                {slot.before}
-                {section.paragraphs.map((text, i) => (
-                  <Paragraph key={`${section.id}-${i}`} text={text} />
-                ))}
-                {slot.after}
-              </Panel>
-            )
-          })}
+          {sections.map(({ id, index, title, parts }) => (
+            <Panel key={id} id={id} index={index} title={title}>
+              {parts.map(({ section, slot }, i) => (
+                // 并在一节里的各段用细线隔开，各带小标题
+                <div key={section.id} id={parts.length > 1 ? section.id : undefined} className={i ? 'mt-6 border-t border-border pt-5' : ''}>
+                  {parts.length > 1 ? <h3 className="m-0 mb-3 text-base font-semibold">{section.title}</h3> : null}
+                  {slot.before}
+                  {section.paragraphs.map((text, j) => (
+                    <Paragraph key={`${section.id}-${j}`} text={text} />
+                  ))}
+                  {slot.after}
+                </div>
+              ))}
+            </Panel>
+          ))}
 
           {hasChain && chain.data ? (
-            <Panel id="chain" index={String(sections.length + 1).padStart(2, '0')} title={t('company.chain.title')}>
-              <CompanyChain data={chain.data} name={isEn() ? (company.englishName ?? company.name) : company.name} />
+            <Panel id="chain" index={String(sections.length + 1).padStart(2, '0')} title={chainTitle}>
+              <CompanyChain data={chain.data} />
             </Panel>
           ) : null}
 
+          {analysis ? null : (
           <Panel id="risks" index={String(sections.length + (hasChain ? 2 : 1)).padStart(2, '0')} title={t('company.companyPage.risks')}>
             <ul className="m-0 list-none space-y-2 p-0">
               {story.risks.map((risk) => (
@@ -105,6 +130,7 @@ function Dossier({ company }: { company: Company }) {
               ))}
             </ul>
           </Panel>
+          )}
         </div>
 
         {/* 吸顶但不另开滚动条：比一屏高时跟着页面滚，见 useScrollingSticky */}

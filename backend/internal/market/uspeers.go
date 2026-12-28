@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"regexp"
 	"sort"
@@ -242,13 +243,21 @@ func uspFind(listings []Listing, symbol string) *Listing {
 	return nil
 }
 
-// uspLoadRivals 按代码取美股直接对手；交易所（secid 前缀）从 Nasdaq 列表里查，列表里没有的代码跳过
+// uspLoadRivals 按代码取美股直接对手；交易所（secid 前缀）从 Nasdaq 列表里查，列表里没有的代码跳过。
+// Nasdaq 列表取不到（这个接口在部分网络下连不上）时，改用东方财富搜索逐个查代码，不再整组退回行业分类。
 func uspLoadRivals(ctx context.Context, symbols []string) ([]Peer, error) {
+	items := []Listing{}
 	listings, err := LoadListings(ctx)
 	if err != nil {
-		return nil, err
+		log.Printf("[insight:rivals] Nasdaq 列表取不到，改用东方财富查代码：%v", err)
+		for _, symbol := range symbols {
+			if hit := findListing(ctx, KindUS, symbol, ""); hit != nil {
+				market, _, _ := strings.Cut(hit.Secid, ".")
+				items = append(items, Listing{Symbol: hit.Code, Name: hit.NameEn, Market: market})
+			}
+		}
+		return uspToPeers(ctx, items), nil
 	}
-	items := []Listing{}
 	for _, symbol := range symbols {
 		if item := uspFind(listings, symbol); item != nil {
 			items = append(items, *item)

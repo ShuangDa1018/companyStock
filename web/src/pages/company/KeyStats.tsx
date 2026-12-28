@@ -1,82 +1,71 @@
 import { Card } from '@heroui/react'
 import type { Company } from '../../../shared/types'
 import { Term } from '../../components/ui/Term'
-import { formatMoney, formatMultiple, formatPct, formatPrice, formatYoY, reportNameText } from '../../lib/format'
+import { formatMoney, formatMultiple, formatPct, formatPrice, formatRatio, formatYoY, reportNameText } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { forwardPe, priceSpan } from '../../lib/score'
-import { usePeerMedians } from './Peers'
 import { useInsight } from './Profile'
 
 type Row = { label: string; value: string; hint?: string; tone?: string }
 
-const signTone = (value: number | null) =>
-  value == null ? undefined : value > 0 ? 'text-up' : value < 0 ? 'text-down' : undefined
-
 /**
- * 侧栏关键数据：一眼看贵不贵、赚不赚、长不长。
- * 绝对金额（营收、利润）放在“盈利与成长”段落里，这里只放比率，并附同行中位数作参照。
+ * 侧栏关键数据：所有通用财务指标集中在这里，一列到底、不分小标题，正文只留结论、对手对比和图。
  */
-export function KeyStats({ company }: { company: Company }) {
-  const span = priceSpan(company)
-  const forward = forwardPe(company)
-  const medians = usePeerMedians(company)
-  const { data: insight } = useInsight(company)
-  const peer = (value: string | null) =>
-    value && value !== '—' ? t('company.keyStats.peerMedian', { value }) : undefined
-  const annualized = company.periodMonths != null && company.periodMonths < 12
+export function KeyStats({ company: c }: { company: Company }) {
+  const span = priceSpan(c)
+  const { data: insight } = useInsight(c)
+  const money = c.reportCurrency || c.currency
+  const forward = forwardPe(c)
+  const annualized = c.periodMonths != null && c.periodMonths < 12
+  const altPe = c.peDynamic != null && c.pe != null && Math.abs(c.peDynamic - c.pe) >= 0.3 ? formatMultiple(c.peDynamic) : '—'
+  const tone = (v: number | null) => (v == null ? undefined : v > 0 ? 'text-up' : v < 0 ? 'text-down' : undefined)
 
   const rows: Row[] = [
     {
       label: t('company.keyStats.marketCap'),
-      value: formatMoney(company.marketCap, company.currency),
+      value: formatMoney(c.marketCap, c.currency),
       hint:
-        insight?.rank != null && insight.peerTotal != null
+        insight?.board?.code === 'rivals' && insight.rank != null && insight.peerTotal != null
           ? t('company.keyStats.peers', { rank: insight.rank, peerTotal: insight.peerTotal })
           : undefined,
     },
+    { label: t('company.sections.pETtm'), value: formatMultiple(c.pe) },
+    { label: t('company.sections.pEAnnualized'), value: altPe },
     {
-      label: t('company.keyStats.pETtm'),
-      value: formatMultiple(company.pe),
-      hint: peer(medians ? formatMultiple(medians.pe) : null),
-    },
-    {
-      label: forward
-        ? t('company.keyStats.forwardPE', { year: forward.year })
-        : t('company.keyStats.forwardPE2'),
+      label: forward ? t('company.sections.forwardPE', { year: forward.year }) : t('company.sections.forwardPE2'),
       value: formatMultiple(forward?.pe ?? null),
     },
-    { label: t('company.keyStats.pB'), value: formatMultiple(company.pb) },
-    { label: t('company.keyStats.dividendYield'), value: formatPct(company.dividendYield) },
-    {
-      label: t('company.keyStats.roe'),
-      value: formatPct(company.roe),
-      hint: peer(medians ? formatPct(medians.roe) : null) ?? (annualized ? t('company.keyStats.annualized') : undefined),
-    },
-    {
-      label: t('company.keyStats.revenueYoy'),
-      value: formatYoY(company.revenueGrowth),
-      tone: signTone(company.revenueGrowth),
-      hint: peer(medians ? formatYoY(medians.revenueGrowth) : null),
-    },
-    {
-      label: t('company.keyStats.earningsYoy'),
-      value: formatYoY(company.profitGrowth),
-      tone: signTone(company.profitGrowth),
-    },
-  ].filter((row) => row.value !== '—')
+    { label: t('company.sections.pB'), value: formatMultiple(c.pb) },
+    { label: t('company.sections.eps'), value: c.eps == null ? '—' : formatPrice(c.eps, money) },
+    { label: t('company.sections.bookValueShare'), value: c.bps == null ? '—' : formatPrice(c.bps, money) },
+    { label: t('company.sections.dividendYield'), value: formatPct(c.dividendYield) },
+
+    { label: t('company.sections.revenue'), value: formatMoney(c.revenue, money) },
+    { label: t('company.sections.netIncome'), value: formatMoney(c.profit, money) },
+    { label: t('company.sections.revenueYoy'), value: formatYoY(c.revenueGrowth), tone: tone(c.revenueGrowth) },
+    { label: t('company.sections.earningsYoy'), value: formatYoY(c.profitGrowth), tone: tone(c.profitGrowth) },
+    { label: t('company.sections.grossMargin'), value: formatPct(c.grossMargin) },
+    { label: t('company.sections.netMargin'), value: formatPct(c.netMargin) },
+    { label: annualized ? t('company.sections.roeAnnualized') : t('company.sections.roe'), value: formatPct(c.roe) },
+    { label: annualized ? t('company.sections.roaAnnualized') : t('company.sections.roa'), value: formatPct(c.roa) },
+
+    { label: t('company.sections.debtAssets'), value: formatPct(c.debtAsset) },
+    { label: t('company.sections.currentRatio'), value: formatRatio(c.currentRatio) },
+    { label: t('company.sections.quickRatio'), value: formatRatio(c.quickRatio) },
+    { label: t('company.sections.operatingCashFlow'), value: formatMoney(c.operatingCashflow, money) },
+    { label: t('company.sections.cashAtPeriodEnd'), value: formatMoney(c.cash, money) },
+  ].filter((row) => row.value && row.value !== '—')
 
   return (
     <Card>
       <Card.Header className="flex flex-row items-baseline justify-between">
         <Card.Title className="text-sm">{t('company.keyStats.keyStats')}</Card.Title>
-        {company.reportName ? (
-          <span className="text-[11px] text-muted">{reportNameText(company.reportName)}</span>
-        ) : null}
+        {c.reportName ? <span className="text-[11px] text-muted">{reportNameText(c.reportName)}</span> : null}
       </Card.Header>
       <Card.Content>
         <dl className="m-0">
           {rows.map((row) => (
-            <div key={row.label} className="border-b border-separator py-2 last:border-0">
+            <div key={row.label} className="border-b border-separator py-1.5 last:border-0">
               <div className="flex items-baseline justify-between gap-3">
                 <dt className="text-xs text-muted">
                   <Term label={row.label} />
@@ -103,8 +92,8 @@ export function KeyStats({ company }: { company: Company }) {
               />
             </div>
             <div className="num mt-2 flex justify-between text-[11px] text-muted">
-              <span>{formatPrice(span.low, company.currency)}</span>
-              <span>{formatPrice(span.high, company.currency)}</span>
+              <span>{formatPrice(span.low, c.currency)}</span>
+              <span>{formatPrice(span.high, c.currency)}</span>
             </div>
           </div>
         ) : null}

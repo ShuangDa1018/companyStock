@@ -163,7 +163,7 @@ func dataLoadQuote(ctx context.Context, id *Identity) (*dataQuote, error) {
 
 // ---- 日 K ----
 
-var dataRangeLimit = map[string]int{"1mo": 22, "3mo": 66, "6mo": 132, "1y": 260, "2y": 520, "max": 800}
+var dataRangeLimit = map[string]int{"1mo": 22, "3mo": 66, "6mo": 132, "1y": 260, "2y": 520, "max": 2000}
 
 // NormalizeRange 不认识的区间一律按 1y。
 func NormalizeRange(r string) string {
@@ -173,7 +173,7 @@ func NormalizeRange(r string) string {
 	return "1y"
 }
 
-func dataRowToBar(date, open, close, high, low any) *Bar {
+func dataRowToBar(date, open, close, high, low, volume any) *Bar {
 	dateText := ""
 	if s, ok := date.(string); ok {
 		dateText = dataSlice(s, 0, 10)
@@ -182,7 +182,11 @@ func dataRowToBar(date, open, close, high, low any) *Bar {
 	if dateText == "" || o == nil || c == nil || h == nil || l == nil {
 		return nil
 	}
-	return &Bar{Date: dateText, Open: *o, Close: *c, High: *h, Low: *l}
+	bar := &Bar{Date: dateText, Open: *o, Close: *c, High: *h, Low: *l}
+	if v := Num(volume); v != nil && *v > 0 {
+		bar.Volume = *v
+	}
+	return bar
 }
 
 func dataIdx(a []any, i int) any {
@@ -210,7 +214,7 @@ func dataEastBars(ctx context.Context, secid string, limit int) ([]Bar, error) {
 		for i, p := range parts {
 			cells[i] = p
 		}
-		if bar := dataRowToBar(dataIdx(cells, 0), dataIdx(cells, 1), dataIdx(cells, 2), dataIdx(cells, 3), dataIdx(cells, 4)); bar != nil {
+		if bar := dataRowToBar(dataIdx(cells, 0), dataIdx(cells, 1), dataIdx(cells, 2), dataIdx(cells, 3), dataIdx(cells, 4), dataIdx(cells, 5)); bar != nil {
 			out = append(out, *bar)
 		}
 	}
@@ -237,7 +241,7 @@ func dataTencentBars(ctx context.Context, symbol string, limit int) ([]Bar, erro
 		if !ok {
 			continue
 		}
-		if bar := dataRowToBar(dataIdx(a, 0), dataIdx(a, 1), dataIdx(a, 2), dataIdx(a, 3), dataIdx(a, 4)); bar != nil {
+		if bar := dataRowToBar(dataIdx(a, 0), dataIdx(a, 1), dataIdx(a, 2), dataIdx(a, 3), dataIdx(a, 4), dataIdx(a, 5)); bar != nil {
 			out = append(out, *bar)
 		}
 	}
@@ -284,10 +288,17 @@ func dataFetchBars(ctx context.Context, id *Identity, rng string) []Bar {
 			tencent = list
 		}
 	}
+	out := east
 	if len(tencent) >= len(east) {
-		return tencent
+		out = tencent
 	}
-	return east
+	// A 股两个源的成交量单位都是「手」，统一换成股。
+	if id.Kind == KindA {
+		for i := range out {
+			out[i].Volume *= 100
+		}
+	}
+	return out
 }
 
 // LoadBars 日 K。只缓存拿到数据的结果；两个源都失败时返回空数组，下次再试。

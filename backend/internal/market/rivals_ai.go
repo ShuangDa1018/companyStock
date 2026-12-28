@@ -262,3 +262,34 @@ func generateRivals(ctx context.Context, key string, id *Identity, company *Comp
 	}
 	return rec
 }
+
+// ImportRivals 把离线整理好的竞品（格式同模型输出 {"rivals": [...]}，另带 basis）校验后存库，
+// 给 cmd/rivalimport 用。返回保留和丢弃（搜不到同市场股票）的家数。
+func ImportRivals(ctx context.Context, secid string, data []byte, model string) (kept, dropped int, err error) {
+	id := ParseSecid(secid)
+	if id == nil {
+		return 0, 0, fmt.Errorf("代码格式不正确：%s", secid)
+	}
+	var raw struct {
+		Rivals []rivalCandidate `json:"rivals"`
+		Basis  string           `json:"basis"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return 0, 0, err
+	}
+	key := id.Secid
+	if id.Kind == KindUS {
+		key = id.Code
+	}
+	rec := &rivalRecord{Key: key, Kind: id.Kind, Model: model, Basis: raw.Basis, UpdatedAt: time.Now()}
+	rec.Items = verifyRivals(ctx, id, raw.Rivals)
+	rec.Status = "ok"
+	if len(rec.Items) == 0 {
+		rec.Status = "empty"
+	}
+	n := len(raw.Rivals)
+	if n > rivalMax {
+		n = rivalMax
+	}
+	return len(rec.Items), n - len(rec.Items), store.put(ctx, rec)
+}

@@ -1,3 +1,4 @@
+import type { Peer } from '../../../shared/types'
 import { pick } from '../../lib/stocks'
 import { t } from '../../lib/i18n'
 import { CHAIN_COLUMNS, type ChainLayer, type ThemeAnalysis } from '../../lib/themeAnalysis'
@@ -14,56 +15,102 @@ function chainLayers(analysis: ThemeAnalysis, self?: string): ChainLayer[] {
   })
 }
 
-/** AI 分析：结论 → 产业链拓扑 → 投资逻辑 → 驱动与风险 → 跟踪指标。self 是公司名（公司页用） */
-export function Analysis({ analysis, self }: { analysis: ThemeAnalysis; self?: string }) {
+/**
+ * 投资主题 / 行业页的 AI 分析：结论 → 产业链拓扑 → 投资逻辑 → 看多/看空 → 跟踪指标。
+ * 公司页不用这一整块：产业链图放进“生意”（CompanyChainMap），看多/看空单独一节（BullBear）。
+ */
+export function Analysis({ analysis }: { analysis: ThemeAnalysis }) {
   return (
     <section>
-      <div className="mt-6 rounded-xl border border-accent/25 bg-accent/5 p-4">
-        <p className="m-0 mb-2 flex flex-wrap items-center gap-2 text-xs text-muted">
-          <span className="rounded bg-accent/12 px-1.5 py-0.5 font-medium text-accent">{t('sectors.ai.badge')}</span>
-          <span className="num">{t('sectors.ai.updated', { date: analysis.updated })}</span>
-          <span>{t('sectors.ai.disclaimer')}</span>
-        </p>
-        <p className="m-0 text-[15px] leading-relaxed">{pick(analysis.summary)}</p>
-      </div>
-
-      <SectionTitle title={t('sectors.ai.chain')} hint={self ? t('company.chain.detailHint') : t('sectors.ai.chainHint')} />
-      <ChainMap layers={chainLayers(analysis, self)} edges={analysis.chain.edges} />
-
-      <SectionTitle title={t('sectors.ai.logic')} />
-      <ol className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2 lg:grid-cols-4">
-        {analysis.logic.map((step, i) => (
-          <li key={i} className="panel relative p-3 text-sm leading-relaxed">
-            <span className="num mb-1 block text-xs font-semibold text-accent">{String(i + 1).padStart(2, '0')}</span>
-            {pick(step)}
-          </li>
-        ))}
-      </ol>
-
-      <div className="grid gap-x-8 sm:grid-cols-2">
-        <div>
-          <SectionTitle title={t('sectors.ai.drivers')} />
-          <Points items={analysis.drivers} tone="text-success" mark="+" />
+      {(
+        <div className="mt-6 rounded-xl border border-accent/25 bg-accent/5 p-4">
+          <p className="m-0 mb-2 flex flex-wrap items-center gap-2 text-xs text-muted">
+            <span className="rounded bg-accent/12 px-1.5 py-0.5 font-medium text-accent">{t('sectors.ai.badge')}</span>
+            <span className="num">{t('sectors.ai.updated', { date: analysis.updated })}</span>
+            <span>{t('sectors.ai.disclaimer')}</span>
+          </p>
+          <p className="m-0 text-[15px] leading-relaxed">{pick(analysis.summary)}</p>
         </div>
-        <div>
-          <SectionTitle title={t('sectors.ai.risks')} />
-          <Points items={analysis.risks} tone="text-danger" mark="−" />
-        </div>
-      </div>
+      )}
 
-      <SectionTitle title={t('sectors.ai.watch')} hint={t('sectors.ai.watchHint')} />
-      <Points items={analysis.watch} tone="text-accent" mark="◎" />
+      <SectionTitle title={t('sectors.ai.chain')} hint={t('sectors.ai.chainHint')} />
+      <ChainMap layers={chainLayers(analysis)} edges={analysis.chain.edges} />
+
+      {!analysis.logic.length ? null : (
+        <>
+          <SectionTitle title={t('sectors.ai.logic')} />
+          <ol className="m-0 list-none space-y-2.5 p-0">
+            {analysis.logic.map((step, i) => (
+              <li key={i} className="flex gap-3 text-sm leading-relaxed">
+                <span className="num w-6 shrink-0 pt-px text-xs font-semibold text-accent">{String(i + 1).padStart(2, '0')}</span>
+                <span>{pick(step)}</span>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+
+      <BullBear analysis={analysis} className="mt-8" />
+
+      {!analysis.watch.length ? null : (
+        <>
+          <SectionTitle title={t('sectors.ai.watch')} hint={t('sectors.ai.watchHint')} />
+          <Points items={analysis.watch} />
+        </>
+      )}
     </section>
   )
 }
 
-function Points({ items, tone, mark }: { items: ThemeAnalysis['risks']; tone: string; mark: string }) {
+/** 公司页“生意”开头用：只有产业链图（本公司那列带占营收） */
+export function CompanyChainMap({ analysis, self, peers }: { analysis: ThemeAnalysis; self: string; peers?: Peer[] }) {
+  const withRivals = peers != null && analysis.chain.core.some((node) => node.rivals?.length)
+  return (
+    <>
+      <p className="m-0 mb-3 text-sm text-muted">{withRivals ? t('company.chain.detailHintRivals') : t('company.chain.detailHint')}</p>
+      <ChainMap layers={chainLayers(analysis, self)} edges={analysis.chain.edges} peers={peers} />
+    </>
+  )
+}
+
+/** 驱动因素 / 主要风险左右两张卡 */
+export function BullBear({ analysis, className = '' }: { analysis: Pick<ThemeAnalysis, 'drivers' | 'risks'>; className?: string }) {
+  return (
+    <div className={`grid gap-4 md:grid-cols-2 ${className}`}>
+      <Side title={t('sectors.ai.drivers')} items={analysis.drivers} tone="success" mark="+" />
+      <Side title={t('sectors.ai.risks')} items={analysis.risks} tone="danger" mark="−" />
+    </div>
+  )
+}
+
+/** 看多 / 看空一张卡：左边一道色条区分方向 */
+function Side({ title, items, tone, mark }: { title: string; items: ThemeAnalysis['risks']; tone: 'success' | 'danger'; mark: string }) {
+  const color = tone === 'success' ? 'text-success' : 'text-danger'
+  const bar = tone === 'success' ? 'before:bg-success' : 'before:bg-danger'
+  return (
+    <div className={`panel relative overflow-hidden p-4 pl-5 before:absolute before:inset-y-0 before:left-0 before:w-1 ${bar}`}>
+      <h3 className={`m-0 mb-3 text-sm font-semibold ${color}`}>{title}</h3>
+      <ul className="m-0 list-none space-y-2.5 p-0">
+        {items.map((item, i) => (
+          <li key={i} className="flex gap-2.5 text-sm leading-relaxed">
+            <span className={`num w-3 shrink-0 text-center font-semibold ${color}`} aria-hidden>
+              {mark}
+            </span>
+            <span>{pick(item)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function Points({ items }: { items: ThemeAnalysis['watch'] }) {
   return (
     <ul className="m-0 list-none space-y-2 p-0">
       {items.map((item, i) => (
         <li key={i} className="flex gap-2.5 text-sm leading-relaxed">
-          <span className={`num w-3 shrink-0 text-center font-semibold ${tone}`} aria-hidden>
-            {mark}
+          <span className="num w-3 shrink-0 text-center font-semibold text-accent" aria-hidden>
+            ◎
           </span>
           <span>{pick(item)}</span>
         </li>
