@@ -3,6 +3,7 @@ import { useApi } from '../hooks/useApi'
 import { api } from './api'
 import { isEn } from './i18n'
 import { EXCHANGE_EN, SEGMENT_EN } from '../locales/names.en'
+import { SEGMENT_ZH, tidyZh } from '../locales/names.zh'
 
 /**
  * 英文模式下的公司资料。
@@ -22,7 +23,7 @@ export function companyName(company: Pick<Company, 'name' | 'englishName'>, en?:
 
 /** 营收分部、地区名称 */
 export function segmentName(name: string): string {
-  if (!isEn()) return name
+  if (!isEn()) return SEGMENT_ZH[name] ?? tidyZh(name)
   return SEGMENT_EN[name] ?? name
 }
 

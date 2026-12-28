@@ -29,8 +29,32 @@ const MAS = [
   { n: 60, color: '#b45dd6' },
 ] as const
 
-/** 初始显示最近约一年的交易日，其余靠滚轮/拖动查看。 */
-const INITIAL_BARS = 250
+/** 快捷区间：点一下把图缩到最近 N 个月；之后仍可滚轮缩放、拖动。 */
+const RANGES = [
+  { id: '1m', months: 1, label: () => t('priceChart.1m') },
+  { id: '3m', months: 3, label: () => t('priceChart.3m') },
+  { id: '6m', months: 6, label: () => t('priceChart.6m') },
+  { id: '1y', months: 12, label: () => t('priceChart.1y') },
+  { id: '3y', months: 36, label: () => t('priceChart.3y') },
+  { id: 'all', months: 0, label: () => t('priceChart.all') },
+] as const
+type RangeId = (typeof RANGES)[number]['id']
+
+/** 把图缩到所选区间（按日期找起点，右侧留几根空位）。 */
+function showRange(chart: IChartApi, bars: Bar[], id: RangeId) {
+  const n = bars.length
+  const months = RANGES.find((item) => item.id === id)?.months ?? 0
+  if (!months || n < 2) {
+    chart.timeScale().fitContent()
+    return
+  }
+  const end = new Date(bars[n - 1].date)
+  end.setMonth(end.getMonth() - months)
+  const from = end.toISOString().slice(0, 10)
+  let i = bars.findIndex((bar) => bar.date >= from)
+  if (i < 0) i = 0
+  chart.timeScale().setVisibleLogicalRange({ from: i - 0.5, to: n + 3 })
+}
 
 function cssVar(name: string, fallback: string): string {
   const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -95,6 +119,19 @@ export function PriceChart({ bars, currency, height = 380 }: Props) {
     mas: ISeriesApi<'Line'>[]
   } | null>(null)
   const [hover, setHover] = useState<number | null>(null)
+  const [range, setRange] = useState<RangeId | null>('1y')
+  const rangeRef = useRef<RangeId | null>('1y')
+  const pick = (id: RangeId) => {
+    rangeRef.current = id
+    setRange(id)
+    if (chartRef.current) showRange(chartRef.current, bars, id)
+  }
+  // 用户自己滚轮缩放或拖动后，快捷区间不再高亮
+  const manual = () => {
+    if (rangeRef.current == null) return
+    rangeRef.current = null
+    setRange(null)
+  }
   const indexByDate = useMemo(() => new Map(bars.map((bar, i) => [bar.date, i])), [bars])
   const hasVolume = useMemo(() => bars.some((bar) => (bar.volume ?? 0) > 0), [bars])
 
@@ -187,9 +224,7 @@ export function PriceChart({ bars, currency, height = 380 }: Props) {
     )
     MAS.forEach((ma, i) => series.mas[i].setData(movingAverage(bars, ma.n)))
     chart.priceScale('right').applyOptions({ scaleMargins: { top: 0.08, bottom: hasVolume ? 0.24 : 0.06 } })
-    const n = bars.length
-    if (n > INITIAL_BARS) chart.timeScale().setVisibleLogicalRange({ from: n - INITIAL_BARS, to: n + 3 })
-    else chart.timeScale().fitContent()
+    showRange(chart, bars, rangeRef.current ?? '1y')
   }, [bars, hasVolume])
 
   // 十字光标读数。
@@ -219,6 +254,20 @@ export function PriceChart({ bars, currency, height = 380 }: Props) {
 
   return (
     <figure className="m-0">
+      <div className="mb-2 flex flex-wrap gap-1" role="group" aria-label={t('priceChart.rangeLabel')}>
+        {RANGES.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => pick(item.id)}
+            className={`num cursor-pointer rounded-md border-0 px-2.5 py-1 text-xs transition-colors ${
+              range === item.id ? 'bg-accent/15 font-medium text-accent' : 'bg-transparent text-muted hover:bg-surface-secondary hover:text-foreground'
+            }`}
+          >
+            {item.label()}
+          </button>
+        ))}
+      </div>
       {bar ? (
         <div className="num mb-2 flex min-h-6 flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
           <span className="text-muted">{bar.date}</span>
@@ -255,6 +304,8 @@ export function PriceChart({ bars, currency, height = 380 }: Props) {
       ) : null}
       <div
         ref={boxRef}
+        onWheel={manual}
+        onPointerMove={(event) => (event.buttons ? manual() : undefined)}
         className="relative w-full"
         style={{ height }}
         role="img"

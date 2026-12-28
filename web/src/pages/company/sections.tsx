@@ -1,14 +1,8 @@
 import { Table } from '@heroui/react'
 import { useState, type ReactNode } from 'react'
 import type { BusinessMix, Company, Dividend, Forecast, SegmentGroup } from '../../../shared/types'
-import { BusinessMap } from '../../components/BusinessMap'
-import {
-  formatMoney,
-  formatPct,
-  formatPrice,
-  reportNameText,
-} from '../../lib/format'
-import { companyName, segmentName, useUsEnglish } from '../../lib/english'
+import { currencyName, formatMoney, formatPct, formatPrice } from '../../lib/format'
+import { segmentName } from '../../lib/english'
 import { isEn, t } from '../../lib/i18n'
 import { ChartPanel } from './ChartPanel'
 import { PeerSection } from './Peers'
@@ -33,10 +27,9 @@ export const SECTION_SLOTS: Record<string, Slot> = {
     after: (
       <>
         <ProductFacts company={c} />
-        {c.mix ? (
+        {c.mix && !ctx.chain ? (
           <div className="mt-4">
-            <h3 className="m-0 mb-2 text-sm font-semibold">{t('company.sections.whereMoneyComesFrom')}</h3>
-            <MixView company={c} skipProduct={ctx.chain != null} />
+            <MixView company={c} />
           </div>
         ) : null}
         <CompanyStrengths company={c} />
@@ -49,13 +42,14 @@ export const SECTION_SLOTS: Record<string, Slot> = {
     after: <DividendTable dividends={c.dividends ?? []} price={c.price} />,
   }),
 
-  // 对手已经挂在产业链图的各业务上时不再单列；否则（没有图或是行业同行）照旧放对手表
-  peers: (c, ctx) => (ctx.chain?.analysis.chain.core.some((node) => node.rivals?.length) ? {} : { before: <PeerSection company={c} /> }),
+  // 对手已经挂在产业链图的各业务上时不再单列。
+  // 没有图的美股只能拿到“信息技术”这种大类板块，同行不是对手，也不列；A 股、港股的细分行业同行照旧放。
+  peers: (c, ctx) =>
+    ctx.chain?.analysis.chain.core.some((node) => node.rivals?.length) || (c.kind === 'US' && !ctx.chain) ? {} : { before: <PeerSection company={c} /> },
 
+  // 地区分布统一放在这里；业务构成在主营业务（产业链图或按业务条形）
   profit: (c) => ({
-    after: (
-      <RevenueBars annual={c.annual} currency={c.reportCurrency || c.currency} />
-    ),
+    after: <RevenueBars annual={c.annual} currency={c.reportCurrency || c.currency} region={c.mix?.region} />,
   }),
 
   consensus: (c) =>
@@ -111,20 +105,11 @@ function Ratings({ forecast, price, currency }: { forecast: Forecast; price: num
     <div className="mb-4 grid gap-4 md:grid-cols-2">
       {total ? (
         <div className="rounded-lg bg-surface-secondary p-4">
-          <p className="m-0 text-xs text-muted">
-            {t('company.sections.analystRatingsFirms', { orgCount: forecast.orgCount ?? total })}
-          </p>
+          <p className="m-0 text-xs text-muted">{t('company.sections.analystRatingsFirms', { orgCount: forecast.orgCount ?? total })}</p>
           <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-default">
-            {counts.map((row) =>
-              row.n ? (
-                <span key={row.key} className={row.color} style={{ width: `${(row.n / total) * 100}%` }} />
-              ) : null,
-            )}
+            {counts.map((row) => (row.n ? <span key={row.key} className={row.color} style={{ width: `${(row.n / total) * 100}%` }} /> : null))}
           </div>
-          <ul
-            className="m-0 mt-3 grid list-none gap-1 p-0 text-center"
-            style={{ gridTemplateColumns: `repeat(${counts.length}, minmax(0, 1fr))` }}
-          >
+          <ul className="m-0 mt-3 grid list-none gap-1 p-0 text-center" style={{ gridTemplateColumns: `repeat(${counts.length}, minmax(0, 1fr))` }}>
             {counts.map((row) => (
               <li key={row.key}>
                 <span className="num block text-sm font-medium">{row.n}</span>
@@ -142,11 +127,8 @@ function Ratings({ forecast, price, currency }: { forecast: Forecast; price: num
           </p>
           {upside != null ? (
             <p className="m-0 mt-1 text-sm text-muted">
-              {forecast.targetMean != null
-                ? t('company.sections.mean', { mid: formatPrice(mid, currency) })
-                : t('company.sections.midpoint')}
-              {t('company.sections.vsPrice')}{' '}
-              <span className={`num ${upside >= 0 ? 'text-up' : 'text-down'}`}>{formatPct(upside, true)}</span>
+              {forecast.targetMean != null ? t('company.sections.mean', { mid: formatPrice(mid, currency) }) : t('company.sections.midpoint')}
+              {t('company.sections.vsPrice')} <span className={`num ${upside >= 0 ? 'text-up' : 'text-down'}`}>{formatPct(upside, true)}</span>
             </p>
           ) : null}
         </div>
@@ -171,11 +153,7 @@ function EpsTable({ forecast }: { forecast: Forecast }) {
               <Table.Row key={item.year}>
                 <Table.Cell className="num">{item.label ?? item.year}</Table.Cell>
                 <Table.Cell>
-                  {item.mark === 'A'
-                    ? t('company.sections.reported')
-                    : item.mark === 'E'
-                      ? t('company.sections.consensus')
-                      : item.mark || '—'}
+                  {item.mark === 'A' ? t('company.sections.reported') : item.mark === 'E' ? t('company.sections.consensus') : item.mark || '—'}
                 </Table.Cell>
                 <Table.Cell className="num">{item.eps == null ? '—' : item.eps.toFixed(2)}</Table.Cell>
               </Table.Row>
@@ -243,41 +221,15 @@ function DividendTable({ dividends, price }: { dividends: Dividend[]; price: num
  * 营收构成：所有市场统一成“按业务 / 按地区”两组条形 + 近几年结构。
  * 两边各标报告期，不连成流向图——地区常常只在年报披露，分部也可能含内部交易，连起来会误导。
  */
-function MixView({ company, skipProduct }: { company: Company; skipProduct?: boolean }) {
+function MixView({ company }: { company: Company }) {
   const mix = company.mix as BusinessMix
-  const en = useUsEnglish(company)
-  const product = skipProduct ? null : mix.product
-  const { region } = mix
+  if (!mix.product) return null
   const noteText = mix.note ? (isEn() ? englishMixNote(mix) : mix.note) : null
-  const note = noteText ? (
-    <p className="m-0 mt-3 rounded-lg border border-warning/40 bg-warning/8 px-3 py-2 text-xs leading-relaxed text-foreground/85">
-      {noteText}
-    </p>
-  ) : null
   return (
     <>
-      <div className="grid gap-5 md:grid-cols-2">
-        {product ? (
-          <SegmentBars title={t('company.sections.bySegment')} group={product} mix={mix} internal={mix.internal} />
-        ) : null}
-        {region ? (
-          <SegmentBars
-            title={t('company.sections.byRegion')}
-            group={region}
-            mix={mix}
-            hint={
-              product && region.date !== product.date
-                ? t('company.sections.regionsDisclosedAnnualReports')
-                : undefined
-            }
-          />
-        ) : null}
-      </div>
-      {note}
-      {mix.history.length ? (
-        <div className="mt-5">
-          <BusinessMap mix={{ ...mix, product: null, region: null }} companyName={companyName(company, en)} />
-        </div>
+      <SegmentBars title={t('company.sections.bySegment')} group={mix.product} mix={mix} internal={mix.internal} />
+      {noteText ? (
+        <p className="m-0 mt-3 rounded-lg border border-warning/40 bg-warning/8 px-3 py-2 text-xs leading-relaxed text-foreground/85">{noteText}</p>
       ) : null}
     </>
   )
@@ -298,14 +250,12 @@ function SegmentBars({
   title,
   group,
   mix,
-  hint,
   internal = null,
 }: {
   title: string
   group: SegmentGroup
   mix: BusinessMix
-  hint?: string
-  /** 只有产品一侧会带内部交易（地区合计就是合并营收） */
+  /** 分部合计含内部交易时，列出抵销和合并营收 */
   internal?: BusinessMix['internal']
 }) {
   const money = mix.currency ?? ''
@@ -313,56 +263,60 @@ function SegmentBars({
   // 产品系列现在列全了，默认先看前几项
   const shown = open ? group.items : group.items.slice(0, SEGMENT_PREVIEW)
   const hidden = group.items.length - shown.length
+  const top = Math.max(...group.items.map((item) => item.ratio), 0.01)
+  const hasMargin = group.items.some((item) => item.margin != null)
+  const cell = 'border-t border-separator py-1.5'
   return (
     <section>
-      <p className="m-0 mb-2 text-xs text-muted">
-        <span className="font-medium text-foreground">{title}</span> · {reportNameText(group.period)}
-        {hint ? ` · ${hint}` : ''}
-        {internal ? t('company.sections.sharesConsolidatedRevenue') : ''}
-      </p>
-      <ul className="m-0 list-none space-y-2.5 p-0">
-        {shown.map((item, index) => (
-          <li key={`${index}-${item.name}`} className={item.sub ? 'pl-4' : undefined}>
-            <div className={`flex items-baseline justify-between gap-3 ${item.sub ? 'text-xs text-muted' : 'text-sm'}`}>
-              <span className="truncate">{item.sub ? `└ ${segmentName(item.name)}` : segmentName(item.name)}</span>
-              <span className="num shrink-0 text-xs text-muted">
-                {item.revenue != null ? `${formatMoney(item.revenue, money)} · ` : ''}
-                <span className="text-foreground">{formatPct(item.ratio, false, item.ratio < 0.01 ? 1 : 0)}</span>
-                {item.margin != null ? ` · ${t('company.sections.gm')} ${formatPct(item.margin, false, 0)}` : ''}
-              </span>
-            </div>
-            <div className="mt-1 h-1.5 rounded-full bg-surface-secondary">
-              <div
-                className={`h-1.5 rounded-full ${item.sub ? 'bg-accent/45' : 'bg-accent'}`}
-                style={{ width: `${Math.max(1.5, Math.min(1, item.ratio) * 100)}%` }}
-              />
-            </div>
-          </li>
-        ))}
-        {hidden > 0 || open ? (
-          <li>
-            <button
-              type="button"
-              className="cursor-pointer border-0 bg-transparent p-0 text-xs text-accent hover:underline"
-              onClick={() => setOpen((value) => !value)}
-            >
-              {open ? t('company.sections.showLess') : t('company.sections.showMore', { hidden })}
-            </button>
-          </li>
+      <h3 className="m-0 mb-2 text-sm font-semibold">
+        {title}
+        {currencyName(money) ? (
+          <span className="ml-2 text-xs font-normal text-muted">{t('company.revenueBars.unit', { unit: currencyName(money) })}</span>
         ) : null}
-        {internal ? (
-          <>
-            <li className="flex items-baseline justify-between gap-3 border-t border-separator pt-2 text-sm text-muted">
-              <span>{t('company.sections.interSegmentEliminations')}</span>
-              <span className="num text-xs">−{formatMoney(internal.gross - internal.revenue, money)}</span>
-            </li>
-            <li className="flex items-baseline justify-between gap-3 text-sm font-medium">
-              <span>{t('company.sections.consolidatedRevenue')}</span>
-              <span className="num text-xs">{formatMoney(internal.revenue, money)}</span>
-            </li>
-          </>
-        ) : null}
-      </ul>
+        {internal ? <span className="ml-2 text-xs font-normal text-muted">{t('company.sections.sharesConsolidatedRevenue').replace(/^ · /, '')}</span> : null}
+      </h3>
+      <div className="num grid items-center text-xs" style={{ gridTemplateColumns: `minmax(6rem,12rem) 1fr 3.5rem 5.5rem${hasMargin ? ' 5rem' : ''}` }}>
+        {shown.map((item, index) => [
+          <div key={`${index}-n`} className={`${cell} truncate font-sans ${item.sub ? 'pl-3 text-muted' : ''}`}>
+            {item.sub ? `└ ${segmentName(item.name)}` : segmentName(item.name)}
+          </div>,
+          <div key={`${index}-b`} className={`${cell} flex h-full items-center px-3`}>
+            <div className={`h-1.5 rounded-full ${item.sub ? 'bg-accent/45' : 'bg-accent'}`} style={{ width: `${Math.max(2, (item.ratio / top) * 100)}%` }} />
+          </div>,
+          <div key={`${index}-r`} className={`${cell} text-right`}>
+            {formatPct(item.ratio, false, item.ratio < 0.01 ? 1 : 0)}
+          </div>,
+          <div key={`${index}-v`} className={`${cell} text-right text-muted`}>
+            {item.revenue != null ? formatMoney(item.revenue, null) : '—'}
+          </div>,
+          hasMargin ? (
+            <div key={`${index}-m`} className={`${cell} text-right text-muted`}>
+              {item.margin != null ? `${t('company.sections.gm')} ${formatPct(item.margin, false, 0)}` : ''}
+            </div>
+          ) : null,
+        ])}
+      </div>
+      {hidden > 0 || open ? (
+        <button
+          type="button"
+          className="mt-2 cursor-pointer border-0 bg-transparent p-0 text-xs text-accent hover:underline"
+          onClick={() => setOpen((value) => !value)}
+        >
+          {open ? t('company.sections.showLess') : t('company.sections.showMore', { hidden })}
+        </button>
+      ) : null}
+      {internal ? (
+        <div className="num mt-2 space-y-1 border-t border-separator pt-2 text-xs">
+          <p className="m-0 flex justify-between text-muted">
+            <span className="font-sans">{t('company.sections.interSegmentEliminations')}</span>
+            <span>−{formatMoney(internal.gross - internal.revenue, money)}</span>
+          </p>
+          <p className="m-0 flex justify-between font-medium">
+            <span className="font-sans">{t('company.sections.consolidatedRevenue')}</span>
+            <span>{formatMoney(internal.revenue, money)}</span>
+          </p>
+        </div>
+      ) : null}
     </section>
   )
 }

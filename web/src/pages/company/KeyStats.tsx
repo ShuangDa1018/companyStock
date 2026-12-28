@@ -1,6 +1,5 @@
 import { Card } from '@heroui/react'
 import type { Company } from '../../../shared/types'
-import { Term } from '../../components/ui/Term'
 import { formatMoney, formatMultiple, formatPct, formatPrice, formatRatio, formatYoY, reportNameText } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { forwardPe, priceSpan } from '../../lib/score'
@@ -68,7 +67,7 @@ export function KeyStats({ company: c }: { company: Company }) {
             <div key={row.label} className="border-b border-separator py-1.5 last:border-0">
               <div className="flex items-baseline justify-between gap-3">
                 <dt className="text-xs text-muted">
-                  <Term label={row.label} />
+                  {row.label}
                 </dt>
                 <dd className={`num m-0 text-sm ${row.tone ?? ''}`}>{row.value}</dd>
               </div>
@@ -80,7 +79,7 @@ export function KeyStats({ company: c }: { company: Company }) {
           <div className="mt-3">
             <div className="mb-2 flex items-center justify-between text-xs text-muted">
               <span>
-                <Term label={t('company.keyStats.52WeekRange')} />
+                {t('company.keyStats.52WeekRange')}
               </span>
               <span className="num text-foreground">{Math.round(span.pos * 100)}%</span>
             </div>

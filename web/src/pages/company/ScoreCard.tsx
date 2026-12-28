@@ -68,38 +68,12 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
           </Chip>
         </Link>
       </Card.Header>
-      <Card.Content className="flex flex-col gap-3">
+      <Card.Content className="flex flex-col gap-2">
         <Radar
           axes={result.factors.map((factor) => ({ id: factor.id, label: factor.name, score: factor.score }))}
           active={open}
           onSelect={setOpen}
         />
-        <ul className="m-0 grid list-none grid-cols-2 gap-1 p-0">
-          {result.factors.map((factor) => {
-            const weight = effectiveWeight(result.factors, factor.id)
-            const on = open === factor.id
-            return (
-              <li key={factor.id}>
-                <button
-                  type="button"
-                  aria-expanded={on}
-                  onMouseEnter={() => setOpen(factor.id)}
-                  onFocus={() => setOpen(factor.id)}
-                  onClick={() => setOpen(factor.id)}
-                  className={`flex w-full cursor-pointer items-baseline justify-between gap-2 rounded-md border-0 bg-transparent px-2 py-1 text-left text-sm text-foreground transition-colors hover:bg-surface-secondary ${on ? 'bg-surface-secondary' : ''}`}
-                  title={
-                    factor.score == null
-                      ? t('company.scoreCard.notScored')
-                      : t('company.scoreCard.weight', { weight: Math.round(weight * 100) })
-                  }
-                >
-                  <span className="truncate">{factor.name}</span>
-                  <b className={`num font-medium ${toneText(factor.score)}`}>{factor.score ?? '—'}</b>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
         {/* 评分依据轮播：所有页排成一行、整体平移；各页等高（取最高的一页），切换时卡片不跳动 */}
         <div role="region" aria-roledescription="carousel" aria-label={t('company.scoreCard.basis')}>
           <div
@@ -124,7 +98,7 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
                     aria-roledescription="slide"
                     aria-label={`${i + 1} / ${result.factors.length}`}
                     aria-hidden={!on}
-                    className="w-full shrink-0 p-3 text-xs leading-relaxed text-foreground/85"
+                    className="w-full shrink-0 px-3 py-2 text-xs leading-relaxed text-foreground/85"
                   >
                     <p className="m-0 mb-1 flex items-baseline justify-between gap-2 font-medium text-foreground">
                       <span>
@@ -139,19 +113,21 @@ export function ScoreCard({ result, company }: { result: ScoreResult; company: C
                           : t('company.scoreCard.weight', { weight: Math.round(weight * 100) })}
                       </span>
                     </p>
-                    <p className="m-0">{factor.note}</p>
-                    {anchor ? (
-                      <a href={anchor} tabIndex={on ? undefined : -1} className="mt-2 inline-block text-link no-underline hover:underline">
-                        {t('company.scoreCard.seeDataReport')}
-                      </a>
-                    ) : null}
+                    <p className="m-0">
+                      {factor.note}
+                      {anchor ? (
+                        <a href={anchor} tabIndex={on ? undefined : -1} className="ml-1 text-link no-underline hover:underline">
+                          {t('company.scoreCard.seeDataReport')}
+                        </a>
+                      ) : null}
+                    </p>
                   </div>
                 )
               })}
             </div>
           </div>
           {ids.length > 1 ? (
-            <div className="mt-2 flex items-center justify-between gap-2">
+            <div className="mt-1.5 flex items-center justify-between gap-2">
               <CarouselArrow dir={-1} label={t('company.scoreCard.prev')} onClick={() => go(-1)} />
               <div className="flex items-center gap-1.5">
                 {result.factors.map((factor, i) => (
@@ -188,7 +164,7 @@ function CarouselArrow({ dir, label, onClick }: { dir: 1 | -1; label: string; on
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="grid size-6 cursor-pointer place-items-center rounded-full border border-border bg-transparent p-0 text-muted transition-colors hover:border-accent/60 hover:text-accent"
+      className="grid size-5 cursor-pointer place-items-center rounded-full border border-border bg-transparent p-0 text-muted transition-colors hover:border-accent/60 hover:text-accent"
     >
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d={dir < 0 ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'} />
@@ -211,10 +187,10 @@ type Axis = { id: string; label: string; score: number | null }
 
 // 雷达图的画布（SVG 逻辑坐标），按容器宽度等比缩放
 const RW = 300
-const RH = 252
+const RH = 222
 const CX = RW / 2
-const CY = 128
-const R = 86
+const CY = 113
+const R = 76
 const RINGS = [20, 40, 60, 80, 100]
 
 /** 第 i 根轴（从正上方开始顺时针）上、分数为 value 的点 */
@@ -244,7 +220,7 @@ function Radar({
   if (n < 3) return null
   const shape = axes.map((axis, i) => point(i, n, axis.score ?? 0))
   return (
-    <svg viewBox={`0 0 ${RW} ${RH}`} className="block w-full select-none" role="img" aria-label={axes.map((a) => `${a.label} ${a.score ?? '—'}`).join('，')}>
+    <svg viewBox={`0 0 ${RW} ${RH}`} className="mx-auto block w-full max-w-[280px] select-none" role="img" aria-label={axes.map((a) => `${a.label} ${a.score ?? '—'}`).join('，')}>
       {/* 网格：同心多边形 + 轴线 */}
       {RINGS.map((ring) => (
         <polygon
@@ -330,9 +306,9 @@ export function LockedScoreCard() {
           {t('company.scoreCard.lockedTitle')}
         </Chip>
       </Card.Header>
-      <Card.Content className="flex flex-col gap-3">
+      <Card.Content className="flex flex-col gap-2">
         <div className="relative">
-          <div aria-hidden className="pointer-events-none flex select-none flex-col gap-3 blur-[6px]">
+          <div aria-hidden className="pointer-events-none flex select-none flex-col gap-2 blur-[6px]">
             <div className="flex items-center justify-between">
               <span className="num text-3xl font-semibold">68</span>
               <span className="h-7 w-16 rounded-full bg-success/30" />
@@ -340,18 +316,18 @@ export function LockedScoreCard() {
             <Radar ghost axes={GHOST.map((score, i) => ({ id: String(i), label: '· · ·', score }))} />
           </div>
           <div className="absolute inset-0 grid place-items-center p-2">
-            <div className="rounded-xl border border-border bg-[var(--overlay)] px-4 py-4 text-center shadow-lg">
-              <span className="mx-auto grid size-9 place-items-center rounded-full bg-warning/15 text-warning" aria-hidden>
+            <div className="rounded-xl border border-border bg-[var(--overlay)] px-3 py-3 text-center shadow-lg">
+              <span className="mx-auto grid size-7 place-items-center rounded-full bg-warning/15 text-warning" aria-hidden>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <rect x="4" y="11" width="16" height="10" rx="2" />
                   <path d="M8 11V7a4 4 0 0 1 8 0v4" />
                 </svg>
               </span>
               <p className="m-0 mt-2 text-xs leading-relaxed text-muted">{t('company.scoreCard.lockedHint')}</p>
-              <Link to={unlock.to} className={`${unlock.className} mt-3 px-5 py-2 text-sm`}>
+              <Link to={unlock.to} className={`${unlock.className} mt-2 px-4 py-1.5 text-sm`}>
                 {unlock.label}
               </Link>
-              <GiftNote text={unlock.gift} className="mt-2.5" />
+              <GiftNote text={unlock.gift} className="mt-2" />
             </div>
           </div>
         </div>

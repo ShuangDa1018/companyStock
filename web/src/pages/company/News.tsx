@@ -70,7 +70,6 @@ export function CompanyNews({ company }: { company: Company }) {
   const english = isEn() && company.kind === 'US'
   const { data, loading, error } = useApi<{ items: NewsItem[] }>(api.news(company.secid, english ? 'en' : 'zh'))
   const [open, setOpen] = useState(false)
-  const [showOther, setShowOther] = useState(false)
 
   if (loading && !data) {
     return (
@@ -95,7 +94,6 @@ export function CompanyNews({ company }: { company: Company }) {
   const named = english ? data.items : data.items.filter((item) => aliases.some((name) => item.title.includes(name)))
   const other = data.items.filter((item) => !named.includes(item))
   const main = named.length ? named : other
-  const rest = named.length ? other : []
   const shown = open ? main : main.slice(0, PREVIEW)
   const hidden = main.length - shown.length
 
@@ -112,28 +110,7 @@ export function CompanyNews({ company }: { company: Company }) {
             {open ? t('company.news.showLess') : t('company.news.showMore', { hidden })}
           </button>
         ) : null}
-        {rest.length ? (
-          <button
-            type="button"
-            className="cursor-pointer border-0 bg-transparent p-0 text-accent hover:underline"
-            onClick={() => setShowOther((value) => !value)}
-          >
-            {showOther
-              ? t('company.news.hideOtherCoverage')
-              : t('company.news.otherStoriesMarketWraps', { length: rest.length })}
-          </button>
-        ) : null}
       </div>
-      {showOther ? (
-        <div className="mt-2 opacity-80">
-          <NewsList items={rest} />
-        </div>
-      ) : null}
-      <p className="m-0 mt-2 text-xs text-muted">
-        {english
-          ? 'Source: Nasdaq. Click a headline to read the original.'
-          : t('company.news.sourceEastmoneyStockNews')}
-      </p>
     </NewsCard>
   )
 }

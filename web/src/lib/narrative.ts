@@ -117,7 +117,6 @@ function risksOf(company: Company): string[] {
 }
 
 export function buildStory(company: Company, score: ScoreResult): Story {
-  const growth = [detail(score, 'profit'), detail(score, 'growth')].filter(Boolean).join(isEn() ? ' ' : '')
   return {
     risks: risksOf(company),
     sections: [
@@ -126,18 +125,11 @@ export function buildStory(company: Company, score: ScoreResult): Story {
         id: 'price',
         index: '03',
         title: t('narrative.price'),
-        // 估值结论（贵不贵）和价格位置放在一起，不再单列“估值”
-        paragraphs: [detail(score, 'entry'), detail(score, 'valuation')].filter(Boolean),
+        paragraphs: [],
       },
       // 竞争对手：有 AI 产业链且标了对手时对手已挂在图上，这一段不渲染（见 sections.tsx）
       { id: 'peers', index: '04', title: t('narrative.valuationPeers'), paragraphs: [] },
-      { id: 'profit', index: '05', title: t('narrative.profitGrowth'), paragraphs: [growth].filter(Boolean) },
-      {
-        id: 'health',
-        index: '06',
-        title: t('narrative.financialHealth'),
-        paragraphs: [detail(score, 'health')].filter(Boolean),
-      },
+      { id: 'profit', index: '05', title: t('narrative.profitGrowth'), paragraphs: [] },
       // 评级和目标价已经画成图，文字只留“覆盖机构少”这类提醒；没有预期时整段不渲染
       {
         id: 'consensus',

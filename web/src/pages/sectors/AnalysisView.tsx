@@ -64,13 +64,7 @@ export function Analysis({ analysis }: { analysis: ThemeAnalysis }) {
 
 /** 公司页“生意”开头用：只有产业链图（本公司那列带占营收） */
 export function CompanyChainMap({ analysis, self, peers }: { analysis: ThemeAnalysis; self: string; peers?: Peer[] }) {
-  const withRivals = peers != null && analysis.chain.core.some((node) => node.rivals?.length)
-  return (
-    <>
-      <p className="m-0 mb-3 text-sm text-muted">{withRivals ? t('company.chain.detailHintRivals') : t('company.chain.detailHint')}</p>
-      <ChainMap layers={chainLayers(analysis, self)} edges={analysis.chain.edges} peers={peers} />
-    </>
-  )
+  return <ChainMap layers={chainLayers(analysis, self)} edges={analysis.chain.edges} peers={peers} />
 }
 
 /** 驱动因素 / 主要风险左右两张卡 */

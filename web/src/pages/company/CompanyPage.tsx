@@ -41,11 +41,11 @@ export default function CompanyPage() {
   )
 }
 
-/** 公司页的几节：主营业务 → 股价与机构预期 → 财务（竞争对手——没挂到产业链图上时、盈利成长、财务健康）。之后是看多与看空 */
+/** 公司页的几节：主营业务 → 股价与机构预期 → 财务（竞争对手——没挂到产业链图上时、盈利成长）。之后是看多与看空 */
 const GROUPS: { id: string; title?: () => string; parts: string[] }[] = [
   { id: 'business', parts: ['business'] },
   { id: 'market', title: () => t('company.groups.market'), parts: ['price', 'consensus'] },
-  { id: 'finance', title: () => t('company.groups.finance'), parts: ['peers', 'profit', 'health'] },
+  { id: 'finance', title: () => t('company.groups.finance'), parts: ['peers', 'profit'] },
 ]
 
 function Dossier({ company }: { company: Company }) {
