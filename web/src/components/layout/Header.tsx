@@ -2,13 +2,13 @@ import { Dropdown, Header as MenuHeader, type Selection } from '@heroui/react'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { displayName, logout, useAuth } from '../../lib/auth'
-import { applyTheme, type Theme, useTheme } from '../../hooks/useTheme'
+import { switchTheme, type Theme, useTheme } from '../../hooks/useTheme'
 import { type Lang, setLang, t, useLang } from '../../lib/i18n'
 import { MARKETS, type MarketId, setMarket, useMarket } from '../../lib/market'
 import { SearchBox } from '../SearchBox'
 
 /**
- * 一级导航只有两栏：公司（精选与行业、排行榜、行业分析、行业板块、评分规则）和策略（期权链、期权学堂，以后的短线指标）。
+ * 一级导航只有两栏：公司（精选与行业、排行榜、行业分析、行业板块、股价因素、评分规则）和策略（期权链、期权学堂，以后的短线指标）。
  * 点栏目名进入该栏主页；鼠标悬停或键盘聚焦时展开下拉，列出栏目下的各页。
  */
 const isStrategy = (path: string) => path.startsWith('/options') || path.startsWith('/learn')
@@ -27,6 +27,7 @@ const NAV: (NavItem & { children: NavItem[] })[] = [
       { to: '/rank', label: () => t('layout.header.ranking'), match: (path) => path.startsWith('/rank') },
       { to: '/industry', label: () => t('layout.header.industry'), match: (path) => path.startsWith('/industry') },
       { to: '/sectors', label: () => t('layout.header.sectors'), match: (path) => path.startsWith('/sectors') },
+      { to: '/factors', label: () => t('layout.header.factors'), match: (path) => path.startsWith('/factors') },
       { to: '/method', label: () => t('layout.appShell.scoringRules'), match: (path) => path.startsWith('/method') },
     ],
   },
@@ -262,7 +263,7 @@ function SettingsMenu() {
             disallowEmptySelection
             onSelectionChange={(keys) => {
               const next = picked(keys)
-              if (next) applyTheme(next as Theme)
+              if (next) switchTheme(next as Theme)
             }}
           >
             <MenuHeader>{t('layout.header.theme')}</MenuHeader>

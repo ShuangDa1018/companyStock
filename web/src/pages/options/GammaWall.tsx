@@ -257,11 +257,11 @@ export function GammaWall({ chain, expiry, spot }: { chain: OptionChain; expiry:
                 onMouseEnter={() => setHover(level.strike)}
               >
                 <div className="flex h-5 items-center justify-end pr-1">
-                  <div className="h-2.5 rounded-l bg-down" style={{ width: `${(-level.put / max) * 82}%` }} />
+                  <div className="animate-grow-x h-2.5 origin-right rounded-l bg-down" style={{ width: `${(-level.put / max) * 82}%` }} />
                 </div>
                 <div className="num relative text-center text-[11px] text-muted">{strikeText(level.strike)}</div>
                 <div className="relative flex h-5 items-center pl-1">
-                  <div className="h-2.5 rounded-r bg-up" style={{ width: `${(level.call / max) * 82}%` }} />
+                  <div className="animate-grow-x h-2.5 rounded-r bg-up" style={{ width: `${(level.call / max) * 82}%` }} />
                   {level === callWall || level === putWall ? (
                     <span className="absolute right-0 rounded bg-surface-secondary px-1.5 text-[10px] font-medium text-foreground">
                       {level === callWall ? t('options.gammaWall.callWall') : t('options.gammaWall.putWall')}

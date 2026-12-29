@@ -913,6 +913,12 @@ export const zh = {
   'auth.backToLogin': '返回登录',
 
   'layout.header.sectors': '投资主题',
+  'layout.header.factors': '股价因素',
+  'factors.title': '股价受什么影响',
+  'factors.intro': '股价 = 每股收益 × 市盈率。{total} 个常见因素，按作用渠道和时间尺度分类。',
+  'factors.styles': '不同公司看重点不同',
+  'factors.stylesIntro': '同一个因素，对不同类型的公司影响差别很大。',
+  'factors.disclaimer': '仅供学习参考，不构成投资建议。',
   'sectors.title': '行业板块',
   'sectors.tab.gics': 'GICS 行业分类',
   'sectors.tab.themes': '投资主题',

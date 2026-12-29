@@ -241,7 +241,7 @@ function Structure({ sector, companies }: { sector: IndustryGroup; companies: In
                 {companyName(c)}
               </Link>
               <span className="block h-2.5 overflow-hidden rounded-full bg-default">
-                <span className="block h-full rounded-full bg-accent/70" style={{ width: `${Math.max(1, share * 100)}%` }} />
+                <span className="animate-grow-x block h-full rounded-full bg-accent/70" style={{ width: `${Math.max(1, share * 100)}%` }} />
               </span>
               <span className="num text-right text-xs text-muted">{formatPct(share)}</span>
             </li>

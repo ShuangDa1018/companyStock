@@ -912,6 +912,12 @@ export const en: Record<MessageKey, string> = {
   'auth.backToLogin': 'Back to log in',
 
   'layout.header.sectors': 'Investment themes',
+  'layout.header.factors': 'What moves stocks',
+  'factors.title': 'What Moves a Stock Price',
+  'factors.intro': 'Price = EPS × P/E. {total} common factors, grouped by how and over what horizon they act.',
+  'factors.styles': 'Different stocks, different drivers',
+  'factors.stylesIntro': 'The same factor affects different kinds of companies very differently.',
+  'factors.disclaimer': 'For education only, not investment advice.',
   'sectors.title': 'Sectors & Themes',
   'sectors.tab.gics': 'GICS classification',
   'sectors.tab.themes': 'Investment themes',

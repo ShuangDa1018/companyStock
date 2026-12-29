@@ -223,10 +223,13 @@ export function ChainMap({
               })
             return (
               <g key={`${edge.from}-${edge.to}`} className={`transition-opacity duration-200 ${dim ? 'opacity-15' : 'opacity-100'}`}>
+                {/* 进场：实线从起点描到终点，虚线（反向）淡入；按起点所在列先后出现 */}
                 <path
                   d={d}
                   fill="none"
-                  className={on ? 'stroke-accent' : 'stroke-muted/60'}
+                  pathLength={forward ? 1 : undefined}
+                  className={`${forward ? 'animate-draw' : 'animate-fade-in'} ${on ? 'stroke-accent' : 'stroke-muted/60'}`}
+                  style={{ animationDelay: `${200 + ca * 120}ms` }}
                   strokeWidth={on ? 2 : 1.25}
                   strokeDasharray={forward ? undefined : '5 4'}
                   markerEnd={`url(#chain-arrow-${on ? 'on' : 'idle'})`}
@@ -245,7 +248,7 @@ export function ChainMap({
           }}
         >
           {layers.map((layer, i) => (
-            <div key={i} className="flex flex-col">
+            <div key={i} className="animate-fade-in flex flex-col" style={{ animationDelay: `${i * 90}ms` }}>
               {pick(layer.name) ? <div className={`mb-2 text-xs font-medium ${layer.self ? 'text-accent' : 'text-muted'}`}>{pick(layer.name)}</div> : null}
               <div className={`flex flex-1 flex-col justify-center ${compact ? 'gap-2' : 'gap-3'}`}>
                 {layer.nodes.map((node) => {
@@ -352,7 +355,7 @@ export function ChainMap({
             <span
               key={label.key}
               data-chain-label
-              className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded border border-accent/40 bg-surface px-1.5 py-px text-[11px] font-medium leading-4 text-accent shadow-sm"
+              className="animate-fade-in absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded border border-accent/40 bg-surface px-1.5 py-px text-[11px] font-medium leading-4 text-accent shadow-sm"
               style={{ left: label.x, top: label.y }}
             >
               {label.text}
@@ -361,7 +364,13 @@ export function ChainMap({
         </div>
       </div>
       {active ? (
-        <DetailCard area={wrap.current ?? undefined} anchor={nodeEls.current.get(active)} node={nodeById.get(active)} rivals={rivalsOf(nodeById.get(active))} />
+        <DetailCard
+          key={active}
+          area={wrap.current ?? undefined}
+          anchor={nodeEls.current.get(active)}
+          node={nodeById.get(active)}
+          rivals={rivalsOf(nodeById.get(active))}
+        />
       ) : null}
     </div>
   )
@@ -397,7 +406,7 @@ function ShareBar({ share, compact }: { share: NonNullable<ChainNode['revenueSha
         </span>
       </div>
       <div className={`overflow-hidden rounded-full bg-border/70 ${compact ? 'mt-1 h-1' : 'mt-1.5 h-1.5'}`}>
-        <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, Math.max(2, pct))}%` }} />
+        <div className="animate-grow-x h-full rounded-full bg-accent" style={{ width: `${Math.min(100, Math.max(2, pct))}%` }} />
       </div>
     </div>
   )
@@ -559,7 +568,7 @@ function DetailCard({
       <div
         ref={card}
         role="tooltip"
-        className="pointer-events-none fixed z-50 w-[360px] max-w-[calc(100vw-16px)] rounded-xl border border-accent/70 bg-surface p-3.5 text-foreground shadow-[0_0_0_1px_rgb(41_98_255/0.35),0_0_18px_2px_rgb(41_98_255/0.45),0_0_42px_6px_rgb(41_98_255/0.2)]"
+        className="animate-pop-in pointer-events-none fixed z-50 w-[360px] max-w-[calc(100vw-16px)] rounded-xl border border-accent/70 bg-surface p-3.5 text-foreground shadow-[0_0_0_1px_rgb(41_98_255/0.35),0_0_18px_2px_rgb(41_98_255/0.45),0_0_42px_6px_rgb(41_98_255/0.2)]"
         style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0 }}
       >
         <div className="text-sm font-semibold">{pick(node.label)}</div>
@@ -610,7 +619,7 @@ function EdgeTip({ hover, edges, width }: { hover: { key: string; x: number; y: 
   const left = hover.x + 14 + W > width ? hover.x - 14 - W : hover.x + 14
   return (
     <div
-      className="pointer-events-none absolute z-20 rounded-lg border border-accent/40 bg-surface px-3 py-2 text-xs leading-relaxed text-muted shadow-lg"
+      className="animate-pop-in pointer-events-none absolute z-20 rounded-lg border border-accent/40 bg-surface px-3 py-2 text-xs leading-relaxed text-muted shadow-lg"
       style={{ left: Math.max(0, left), top: hover.y + 12, width: W }}
     >
       {pick(edge.detail ?? edge.label!)}

@@ -14,6 +14,7 @@ const OptionsHome = lazy(() => import('./pages/options/OptionsHome'))
 const OptionChainPage = lazy(() => import('./pages/options/Chain'))
 const OptionsLearn = lazy(() => import('./pages/options/Learn'))
 const MethodPage = lazy(() => import('./pages/Method'))
+const PriceFactorsPage = lazy(() => import('./pages/PriceFactors'))
 const RankingPage = lazy(() => import('./pages/Ranking'))
 const IndustryHome = lazy(() => import('./pages/industry/IndustryHome'))
 const IndustryDetail = lazy(() => import('./pages/industry/IndustryDetail'))
@@ -149,6 +150,14 @@ export default function App() {
           element={
             <Lazy>
               <LoginPage />
+            </Lazy>
+          }
+        />
+        <Route
+          path="factors"
+          element={
+            <Lazy>
+              <PriceFactorsPage />
             </Lazy>
           }
         />

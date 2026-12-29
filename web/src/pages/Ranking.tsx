@@ -284,11 +284,11 @@ function LockedRows({ title, hint, divider, minRem }: { title: string; hint: str
                 <div key={i} className="flex h-12 items-center gap-4 border-b border-separator px-2.5 last:border-b-0">
                   <span className="num w-7 text-right text-xs text-muted">{i + 1}</span>
                   <span className="flex w-40 flex-col gap-1.5">
-                    <span className="h-2.5 rounded bg-foreground/25" style={{ width: `${name}%` }} />
+                    <span className="animate-grow-x h-2.5 rounded bg-foreground/25" style={{ width: `${name}%` }} />
                     <span className="h-2 w-10 rounded bg-foreground/12" />
                   </span>
                   <span className="hidden w-36 lg:block">
-                    <span className="block h-2 rounded bg-foreground/12" style={{ width: `${industry}%` }} />
+                    <span className="animate-grow-x block h-2 rounded bg-foreground/12" style={{ width: `${industry}%` }} />
                   </span>
                   <span className="flex items-center gap-2">
                     <span className="num w-7 text-right text-base font-semibold text-success">{90 - i * 2}</span>
@@ -299,7 +299,7 @@ function LockedRows({ title, hint, divider, minRem }: { title: string; hint: str
                       <span key={factor.id} className="h-2.5 w-6 rounded bg-success/30" />
                     ))}
                   </span>
-                  <span className="hidden h-2.5 rounded bg-foreground/15 sm:block" style={{ width: `${bar}px` }} />
+                  <span className="animate-grow-x hidden h-2.5 rounded bg-foreground/15 sm:block" style={{ width: `${bar}px` }} />
                 </div>
               ))}
             </div>

@@ -284,3 +284,85 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+/* ---------- 动效：进场一次、短促、不抢内容；系统开了“减少动态效果”就全部关掉 ---------- */
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+/* 换页：内容淡入并轻微上移 */
+@utility animate-page-in {
+  animation: page-in 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+/* 横向数据条从左长出来（加 origin-right 可改成从右长） */
+@utility animate-grow-x {
+  transform-origin: left;
+  animation: grow-x 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+/* 竖向柱子从底部长出来 */
+@utility animate-grow-y {
+  transform-origin: bottom;
+  animation: grow-y 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@utility animate-fade-in {
+  animation: fade-in 0.25s ease-out both;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+/* 弹框、提示框出现 */
+@utility animate-pop-in {
+  animation: pop-in 0.16s ease-out both;
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+/* SVG 连线描出来：path 上要设 pathLength="1" */
+@utility animate-draw {
+  stroke-dasharray: 1;
+  animation: draw 0.8s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-page-in,
+  .animate-grow-x,
+  .animate-grow-y,
+  .animate-fade-in,
+  .animate-pop-in,
+  .animate-draw {
+    animation: none;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+/* 数据条等滚到可见时才开始长：useRevealOnScroll 给 html 加 data-reveal，元素进入视口后加 .seen */
+[data-reveal] :is(.animate-grow-x, .animate-grow-y):not(.seen) {
+  animation-play-state: paused;
+}

@@ -37,7 +37,7 @@ export function ScoreBar({ score, marker, className = 'h-1.5' }: { score: number
   return (
     <span className={`relative block w-full overflow-hidden rounded-full bg-default ${className}`}>
       {score != null ? (
-        <span className={`absolute inset-y-0 left-0 rounded-full ${barTone(score)}`} style={{ width: `${score}%` }} />
+        <span className={`animate-grow-x absolute inset-y-0 left-0 rounded-full ${barTone(score)}`} style={{ width: `${score}%` }} />
       ) : null}
       {marker != null ? (
         <span className="absolute inset-y-0 w-0.5 bg-foreground/70" style={{ left: `calc(${marker}% - 1px)` }} />

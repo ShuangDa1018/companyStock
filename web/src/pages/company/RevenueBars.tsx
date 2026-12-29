@@ -64,12 +64,16 @@ export function RevenueBars({ annual, currency, region }: { annual: YearPoint[];
         {/* 柱：外层营收，内层净利润（亏损年份不画内层） */}
         <div className="grid" style={cols}>
           <div />
-          {rows.map((item) => {
+          {rows.map((item, i) => {
             const h = ((item.revenue ?? 0) / max) * 100
             const p = item.profit != null && item.profit > 0 && item.revenue ? (item.profit / item.revenue) * 100 : 0
             return (
               <div key={item.year} className="flex h-40 items-end justify-center border-b border-border px-1.5">
-                <div className="relative w-full max-w-16 rounded-t bg-accent/35" style={{ height: `${h}%` }} title={`${item.year}`}>
+                <div
+                  className="animate-grow-y relative w-full max-w-16 rounded-t bg-accent/35"
+                  style={{ height: `${h}%`, animationDelay: `${i * 60}ms` }}
+                  title={`${item.year}`}
+                >
                   <div className="absolute inset-x-0 bottom-0 bg-accent" style={{ height: `${p}%` }} />
                 </div>
               </div>
@@ -107,7 +111,7 @@ export function RevenueBars({ annual, currency, region }: { annual: YearPoint[];
                 {segmentName(item.name)}
               </div>,
               <div key={`${item.name}-b`} className="flex h-full items-center border-t border-separator px-3">
-                <div className="h-1.5 rounded-full bg-accent" style={{ width: `${(item.ratio / top) * 100}%` }} />
+                <div className="animate-grow-x h-1.5 rounded-full bg-accent" style={{ width: `${(item.ratio / top) * 100}%` }} />
               </div>,
               <div key={`${item.name}-r`} className="border-t border-separator py-1.5 text-right">
                 {formatPct(item.ratio, false, 0)}

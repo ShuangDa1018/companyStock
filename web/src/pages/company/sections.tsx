@@ -281,7 +281,7 @@ function SegmentBars({
             {item.sub ? `└ ${segmentName(item.name)}` : segmentName(item.name)}
           </div>,
           <div key={`${index}-b`} className={`${cell} flex h-full items-center px-3`}>
-            <div className={`h-1.5 rounded-full ${item.sub ? 'bg-accent/45' : 'bg-accent'}`} style={{ width: `${Math.max(2, (item.ratio / top) * 100)}%` }} />
+            <div className={`animate-grow-x h-1.5 rounded-full ${item.sub ? 'bg-accent/45' : 'bg-accent'}`} style={{ width: `${Math.max(2, (item.ratio / top) * 100)}%` }} />
           </div>,
           <div key={`${index}-r`} className={`${cell} text-right`}>
             {formatPct(item.ratio, false, item.ratio < 0.01 ? 1 : 0)}

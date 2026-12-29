@@ -454,7 +454,7 @@ function RivalBoard({ insight, currency }: { insight: Insight; currency: string 
                       {over ? <span className="text-muted"> ›</span> : null}
                     </div>
                     <div className="mt-1 h-1.5 rounded-full bg-surface-tertiary">
-                      {width ? <div className={`h-1.5 rounded-full ${bar}`} style={{ width: `${width}%` }} /> : null}
+                      {width ? <div className={`animate-grow-x h-1.5 rounded-full ${bar}`} style={{ width: `${width}%` }} /> : null}
                     </div>
                   </div>
                 )

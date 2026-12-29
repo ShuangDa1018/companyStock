@@ -85,7 +85,7 @@ export function Home() {
             const quote = quoteOf(item.secid)
             return (
               <Link key={item.secid} to={`/c/${item.secid}`} {...NEW_TAB} className="group no-underline">
-                <Card className="h-full transition-colors group-hover:bg-surface-secondary">
+                <Card className="h-full transition-[background-color,translate] duration-200 group-hover:-translate-y-0.5 group-hover:bg-surface-secondary motion-reduce:transition-none">
                   <Card.Content className="flex flex-col gap-3">
                     <div className="flex items-center gap-2.5">
                       <span className="grid size-9 shrink-0 place-items-center rounded-full bg-default text-sm font-semibold">

@@ -23,6 +23,13 @@ export function applyTheme(theme: Theme) {
   listeners.forEach((fn) => fn())
 }
 
+/** 用户手动切换主题：支持 View Transitions 的浏览器整页淡入淡出，其余直接切 */
+export function switchTheme(theme: Theme) {
+  const doc = document as Document & { startViewTransition?: (update: () => void) => unknown }
+  if (doc.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) doc.startViewTransition(() => applyTheme(theme))
+  else applyTheme(theme)
+}
+
 function subscribe(fn: () => void) {
   listeners.add(fn)
   return () => listeners.delete(fn)
@@ -30,6 +37,6 @@ function subscribe(fn: () => void) {
 
 export function useTheme(): [Theme, () => void] {
   const theme = useSyncExternalStore(subscribe, read, () => 'dark' as Theme)
-  const toggle = useCallback(() => applyTheme(read() === 'dark' ? 'light' : 'dark'), [])
+  const toggle = useCallback(() => switchTheme(read() === 'dark' ? 'light' : 'dark'), [])
   return [theme, toggle]
 }
