@@ -499,6 +499,7 @@ export const zh = {
   'company.chain.login': '这家公司的 AI 产业链分析还没有生成，',
   'company.chain.loginLink': '登录后打开即可生成 →',
   'company.chain.failed': 'AI 产业链分析暂时生成失败，稍后会自动重试。',
+  'company.chain.byGemini': 'Gemini 生成',
   'company.chain.basis': '依据：{basis}',
   'company.chain.self': '本公司 · {name}',
   'sectors.rivals.label': '对手',

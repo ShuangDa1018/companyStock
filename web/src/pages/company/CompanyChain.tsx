@@ -11,6 +11,8 @@ export type ChainResult = {
   analysis?: Omit<ThemeAnalysis, 'updated'> & { names?: Record<string, string> }
   generated?: string
   basis?: string
+  /** 生成用的模型，如 claude-opus-5-5、gemini-2.5-flash */
+  model?: string
 }
 
 /** 有内容可显示（不是“没配 AI”）时才在公司页放这一节 */
@@ -35,6 +37,7 @@ export function CompanyChain({ data }: { data: ChainResult }) {
       .split(' · ')
       .map((part) => (part === 'web' ? t('company.chain.web') : part))
       .filter(Boolean)
+      .concat(data.model?.startsWith('gemini') ? [t('company.chain.byGemini')] : [])
       .join(' · ')
     return (
       <div>

@@ -35,7 +35,7 @@ func Setup(ctx context.Context) error {
 		log.Printf("[rivals] 未设置 DATABASE_URL，AI 竞品只存在内存里")
 	}
 	if !aiEnabled() {
-		log.Printf("[rivals] 未设置 ANTHROPIC_API_KEY，不生成 AI 竞品，只用人工整理表和行业分类")
+		log.Printf("[rivals] 未设置 ANTHROPIC_API_KEY / GEMINI_API_KEY，不生成 AI 竞品和产业链，只用人工整理表和行业分类")
 	} else {
 		log.Printf("[rivals] AI 竞品已开启，模型 %s", rivalModel())
 	}

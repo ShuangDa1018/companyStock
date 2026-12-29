@@ -27,15 +27,18 @@ const (
 )
 
 func rivalModel() string {
+	if !anthropicEnabled() && geminiEnabled() {
+		return geminiModel()
+	}
 	if m := os.Getenv("RIVALS_MODEL"); m != "" {
 		return m
 	}
 	return rivalDefaultModel
 }
 
-// aiEnabled 配了 API key 才生成；没配时只用人工表和行业分类。
+// aiEnabled 配了 Anthropic 或 Gemini 的 key 才生成；都没配时只用人工表和行业分类。优先用 Anthropic。
 func aiEnabled() bool {
-	return os.Getenv("ANTHROPIC_API_KEY") != "" || os.Getenv("ANTHROPIC_AUTH_TOKEN") != ""
+	return anthropicEnabled() || geminiEnabled()
 }
 
 const rivalSystem = `You identify a listed company's direct business competitors for an investor research site.
@@ -121,6 +124,19 @@ func rivalPrompt(id *Identity, c *Company, filing *SecFiling) string {
 
 // askRivals 调模型拿候选对手（未校验）。
 func askRivals(ctx context.Context, prompt string) ([]rivalCandidate, error) {
+	if !anthropicEnabled() {
+		data, err := askGemini(ctx, rivalSystem, prompt, rivalSchema, false)
+		if err != nil {
+			return nil, err
+		}
+		var out struct {
+			Rivals []rivalCandidate `json:"rivals"`
+		}
+		if err := json.Unmarshal(data, &out); err != nil {
+			return nil, fmt.Errorf("模型输出不是合法 JSON：%w", err)
+		}
+		return out.Rivals, nil
+	}
 	client := anthropic.NewClient()
 	msg, err := client.Beta.Messages.New(ctx, anthropic.BetaMessageNewParams{
 		Model:     anthropic.Model(rivalModel()),

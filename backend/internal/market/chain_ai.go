@@ -208,6 +208,7 @@ Output (JSON matching the schema):
   - supply: required on upstream and core nodes, optional elsewhere: level "shortage" | "tight" | "balanced" | "surplus", and a one-sentence dated note on the evidence (lead times, inventory, pricing, utilization, management comments; for banks, funding or credit conditions).
   - revenueShare: this node's share of the company's total revenue, {pct: number 0-100, period}. Required on every core node (latest fiscal year or trailing four quarters, the same period for all core nodes, so they add up to about 100). On downstream / demand nodes only when the company discloses that customer's or channel's share (customer concentration), otherwise null. Upstream: null.
   - edges: 5-12, every node on at least one, between node ids, pointing left to right (upstream → core → downstream → demand); label is a very short phrase like "supplies wafers"; detail is 1-2 sentences on what flows along the link and how much.
+  - rivals: only on core nodes, and only when a list of direct competitors is given in the prompt: the codes from that list that compete with this segment (a competitor may appear on several segments; leave a segment empty if none of them compete there). Every other node: empty array.
 - drivers 3-4, risks 3-4, watch 3-5 concrete indicators to track (metrics the company reports, data series, events).
 Rules: summary, logic, drivers and risks stay mostly qualitative (no share prices); put the hard numbers in the detail fields. Naming segments, customers and suppliers is encouraged. No citations or URLs in the text.`
 
@@ -222,7 +223,7 @@ var chainSchema = json.RawMessage(`{
     },
     "texts": {"type": "array", "items": {"$ref": "#/$defs/text"}},
     "node": {
-      "type": "object", "additionalProperties": false, "required": ["id", "label", "role", "detail", "facts", "supply", "revenueShare", "companies"],
+      "type": "object", "additionalProperties": false, "required": ["id", "label", "role", "detail", "facts", "supply", "revenueShare", "companies", "rivals"],
       "properties": {
         "id": {"type": "string"},
         "label": {"$ref": "#/$defs/text"},
@@ -256,6 +257,7 @@ var chainSchema = json.RawMessage(`{
             }
           ]
         },
+        "rivals": {"type": "array", "items": {"type": "string"}},
         "companies": {
           "type": "array",
           "items": {
@@ -313,6 +315,7 @@ type rawChainNode struct {
 	Supply    *ChainSupply      `json:"supply"`
 	Share     *ChainShare       `json:"revenueShare"`
 	Companies []rawChainCompany `json:"companies"`
+	Rivals    []string          `json:"rivals"`
 }
 
 type rawChainEdge struct {
@@ -337,7 +340,7 @@ type rawChain struct {
 	Watch   []ChainText `json:"watch"`
 }
 
-func chainPrompt(id *Identity, c *Company, filing *SecFiling) string {
+func chainPrompt(id *Identity, c *Company, filing *SecFiling, rivals []Rival) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Company: %s (%s, listed on %s)\n", c.Name, id.Code, marketNames[id.Kind])
 	field := func(label string, v *string) {
@@ -361,8 +364,40 @@ func chainPrompt(id *Identity, c *Company, filing *SecFiling) string {
 			fmt.Fprintf(&b, "Revenue by segment (%s): %s\n", c.Mix.Product.Period, strings.Join(names, ", "))
 		}
 	}
+	if c.Mix != nil && c.Mix.Region != nil {
+		names := make([]string, 0, len(c.Mix.Region.Items))
+		for _, s := range c.Mix.Region.Items {
+			if !s.Sub {
+				names = append(names, fmt.Sprintf("%s %.0f%%", s.Name, s.Ratio*100))
+			}
+		}
+		if len(names) > 0 {
+			fmt.Fprintf(&b, "Revenue by region (%s): %s\n", c.Mix.Region.Period, strings.Join(names, ", "))
+		}
+	}
+	if len(c.Annual) > 0 {
+		years := make([]string, 0, len(c.Annual))
+		for _, y := range c.Annual {
+			if y.Revenue != nil {
+				line := fmt.Sprintf("FY%s revenue %.2fB", y.Year, *y.Revenue/1e9)
+				if y.Profit != nil {
+					line += fmt.Sprintf(", net income %.2fB", *y.Profit/1e9)
+				}
+				years = append(years, line)
+			}
+		}
+		if len(years) > 0 {
+			fmt.Fprintf(&b, "Annual results (reporting currency): %s\n", strings.Join(years, "; "))
+		}
+	}
 	if filing != nil && filing.Competition != "" {
 		fmt.Fprintf(&b, "\nExcerpts from the company's %s filed %s:\n<filing>\n%s\n</filing>\n", filing.Form, filing.FiledAt, filing.Competition)
+	}
+	if len(rivals) > 0 {
+		b.WriteString("\nDirect competitors (code — where they compete); assign them to core nodes via the rivals field:\n")
+		for _, r := range rivals {
+			fmt.Fprintf(&b, "- %s — %s\n", rivalCode(r.ID), r.En)
+		}
 	}
 	fmt.Fprintf(&b, "\nToday is %s. Write the value-chain analysis of this company.", time.Now().Format("2006-01-02"))
 	return b.String()
@@ -370,6 +405,17 @@ func chainPrompt(id *Identity, c *Company, filing *SecFiling) string {
 
 // askChain 调模型（带联网搜索），服务端工具循环暂停（pause_turn）时接着跑，最多续 4 次。
 func askChain(ctx context.Context, prompt string) (*rawChain, error) {
+	if !anthropicEnabled() {
+		data, err := askGemini(ctx, chainSystem+geminiNoSearchNote, prompt, chainSchema, false)
+		if err != nil {
+			return nil, err
+		}
+		var out rawChain
+		if err := json.Unmarshal(data, &out); err != nil {
+			return nil, fmt.Errorf("模型输出不是合法 JSON：%w", err)
+		}
+		return &out, nil
+	}
 	client := anthropic.NewClient()
 	messages := []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(prompt))}
 	for round := 0; round < 5; round++ {
@@ -420,7 +466,11 @@ func askChain(ctx context.Context, prompt string) (*rawChain, error) {
 var chainMarkets = map[string]MarketKind{"US": KindUS, "A": KindA, "HK": KindHK}
 
 // verifyChain 把模型输出整理成前端格式：公司用东方财富搜索校验，通过的挂 secid；边只保留两端都存在的。
-func verifyChain(ctx context.Context, self *Identity, raw *rawChain) *CompanyChain {
+func verifyChain(ctx context.Context, self *Identity, raw *rawChain, rivals []Rival) *CompanyChain {
+	allowed := map[string]bool{}
+	for _, r := range rivals {
+		allowed[rivalCode(r.ID)] = true
+	}
 	out := &CompanyChain{
 		Summary: raw.Summary, Logic: raw.Logic, Drivers: raw.Drivers, Risks: raw.Risks, Watch: raw.Watch,
 		Names: map[string]string{},
@@ -485,12 +535,22 @@ func verifyChain(ctx context.Context, self *Identity, raw *rawChain) *CompanyCha
 					out.Names[hit.Secid] = hit.Name
 				}
 			}
+			for _, code := range n.Rivals {
+				code = strings.ToUpper(strings.TrimSpace(code))
+				if allowed[code] && !contains(node.Rivals, code) {
+					node.Rivals = append(node.Rivals, code)
+				}
+			}
 			list = append(list, node)
 		}
 		return list
 	}
+	allowedCore := allowed
+	allowed = map[string]bool{}
 	out.Chain.Upstream = convert(raw.Chain.Upstream)
+	allowed = allowedCore
 	out.Chain.Core = convert(raw.Chain.Core)
+	allowed = map[string]bool{}
 	out.Chain.Downstream = convert(raw.Chain.Downstream)
 	out.Chain.Demand = convert(raw.Chain.Demand)
 	out.Chain.Edges = []ChainEdge{}
@@ -526,7 +586,7 @@ func ImportChain(ctx context.Context, secid string, data []byte, model string) (
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return 0, err
 	}
-	result := verifyChain(ctx, id, &raw.rawChain)
+	result := verifyChain(ctx, id, &raw.rawChain, nil)
 	if len(result.Chain.Core) == 0 || result.Summary.Zh == "" {
 		return 0, errors.New("缺少核心环节或结论")
 	}
@@ -571,14 +631,17 @@ func generateChain(ctx context.Context, id *Identity) *chainRecord {
 			basis = append(basis, fmt.Sprintf("%s %s", f.Form, f.FiledAt))
 		}
 	}
-	basis = append(basis, "web")
+	if anthropicEnabled() {
+		basis = append(basis, "web")
+	}
 	rec.Basis = strings.Join(basis, " · ")
-	raw, err := askChain(ctx, chainPrompt(id, company, filing))
+	rivals := chainRivals(ctx, id, company)
+	raw, err := askChain(ctx, chainPrompt(id, company, filing, rivals))
 	if err != nil {
 		rec.Status, rec.Error = "failed", err.Error()
 		return rec
 	}
-	result := verifyChain(ctx, id, raw)
+	result := verifyChain(ctx, id, raw, rivals)
 	if len(result.Chain.Core) == 0 || result.Summary.Zh == "" {
 		rec.Status, rec.Error = "failed", "模型输出缺少核心环节或结论"
 		return rec
@@ -645,4 +708,50 @@ func SetChainRivals(ctx context.Context, key string, rivals map[string][]string)
 		return 0, err
 	}
 	return n, chains.putChain(ctx, rec)
+}
+
+// geminiNoSearchNote 免费层的 Gemini 不能联网：数字只用给出的资料，别凭记忆编。
+const geminiNoSearchNote = `
+
+IMPORTANT: web search is NOT available in this run, and your training data may be out of date. Every figure (revenue, shares, growth, amounts, dates) must come from the company facts, annual results, segment / region data or filing excerpts given in the prompt; use their periods. Where nothing is given, stay qualitative and do not guess numbers. Relationships (suppliers, customers, channels) may come from well-established public knowledge, but name a company only if you are confident the relationship is current. Ignore the instruction above about web search.`
+
+// rivalCode 对手 ID 转成 /api/insight 里 peer.code 的写法：美股本来就是代码，A 股、港股的 secid 取代码部分。
+func rivalCode(idText string) string {
+	if strings.Contains(idText, ".") {
+		if id := ParseSecid(idText); id != nil {
+			return strings.ToUpper(id.Code)
+		}
+	}
+	return strings.ToUpper(idText)
+}
+
+// chainRivals 生成产业链前先拿到直接对手（人工表 → 已存 AI 结果 → 现场生成一次），好让模型把对手挂到各业务上。
+func chainRivals(ctx context.Context, id *Identity, company *Company) []Rival {
+	key := id.Secid
+	if id.Kind == KindUS {
+		key = id.Code
+	}
+	if list, ok := curatedRivals[key]; ok && len(list) > 0 {
+		return list
+	}
+	if rec, err := store.get(ctx, key); err == nil && rec != nil && rec.Status == "ok" && !rec.stale(time.Now()) {
+		return rec.Items
+	}
+	rec := generateRivals(ctx, key, id, company)
+	if err := store.put(ctx, rec); err != nil {
+		log.Printf("[chain] 保存 %s 的对手失败：%v", key, err)
+	}
+	if rec.Status != "ok" {
+		return nil
+	}
+	return rec.Items
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }

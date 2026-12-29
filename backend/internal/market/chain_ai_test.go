@@ -23,7 +23,7 @@ func TestVerifyChainStructure(t *testing.T) {
 	raw.Chain.Core = []rawChainNode{node("core"), node("a")}
 	raw.Chain.Demand = []rawChainNode{node("buyer")}
 	raw.Chain.Edges = []rawChainEdge{{From: "a", To: "core"}, {From: "d", To: "core"}}
-	out := verifyChain(context.Background(), &Identity{Secid: "105.TEST"}, raw)
+	out := verifyChain(context.Background(), &Identity{Secid: "105.TEST"}, raw, nil)
 	if len(out.Chain.Upstream) != 3 {
 		t.Errorf("上游应截到 3 个，得到 %d", len(out.Chain.Upstream))
 	}
