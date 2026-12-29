@@ -50,8 +50,8 @@ export function CompanyChain({ data }: { data: ChainResult }) {
     return (
       <div>
         <p className="m-0 mb-3 text-sm text-muted">{t('company.chain.pending')}</p>
-        <div className="grid grid-cols-4 gap-6">
-          {[0, 1, 2, 3].map((i) => (
+        <div className="grid grid-cols-3 gap-6">
+          {[0, 1, 2].map((i) => (
             <div key={i} className="space-y-3">
               <Skeleton className="h-3 w-16 rounded" />
               <Skeleton className="h-20 rounded-xl" />

@@ -502,6 +502,7 @@ export const zh = {
   'company.chain.byGemini': 'Gemini 生成',
   'company.chain.basis': '依据：{basis}',
   'company.chain.self': '本公司 · {name}',
+  'company.chain.customers': '客户',
   'sectors.rivals.label': '对手',
   'sectors.share.label': '占营收',
   'sectors.supply.shortage': '紧缺',

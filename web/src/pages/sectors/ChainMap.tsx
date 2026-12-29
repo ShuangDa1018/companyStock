@@ -84,6 +84,8 @@ export function ChainMap({
   const [boxes, setBoxes] = useState<Record<string, Box>>({})
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [active, setActiveState] = useState<string | null>(null)
+  // 悬停的连线和鼠标位置（相对整张图）：在鼠标旁边显示这条线的说明
+  const [hoverEdge, setHoverEdge] = useState<{ key: string; x: number; y: number } | null>(null)
   const setActive = (id: string | null) => {
     setActiveState(id)
     onActiveChange?.(id)
@@ -142,6 +144,7 @@ export function ChainMap({
   }
 
   const labels: EdgeLabel[] = []
+  const hits: { edge: ChainEdge; d: string }[] = []
 
   return (
     <div className="overflow-x-auto pb-1">
@@ -151,7 +154,10 @@ export function ChainMap({
         style={{
           minWidth: colWidth ? layers.length * colWidth + (layers.length - 1) * gap : layers.length * 170 + (layers.length - 1) * gap,
         }}
-        onMouseLeave={() => setActive(null)}
+        onMouseLeave={() => {
+          setActive(null)
+          setHoverEdge(null)
+        }}
       >
         <svg className="pointer-events-none absolute inset-0" width={size.w} height={size.h} aria-hidden>
           <defs>
@@ -204,8 +210,10 @@ export function ChainMap({
               ])
               mid = [(xa + xb) / 2, y]
             }
-            const on = active != null && (edge.from === active || edge.to === active)
-            const dim = active != null ? !on : focus != null && !(focus.has(edge.from) && focus.has(edge.to))
+            const key = `${edge.from}-${edge.to}`
+            if (edge.detail || edge.label) hits.push({ edge, d })
+            const on = hoverEdge != null ? hoverEdge.key === key : active != null && (edge.from === active || edge.to === active)
+            const dim = hoverEdge != null || active != null ? !on : focus != null && !(focus.has(edge.from) && focus.has(edge.to))
             if (on && edge.label)
               labels.push({
                 key: `${edge.from}-${edge.to}`,
@@ -312,6 +320,32 @@ export function ChainMap({
           ))}
         </div>
 
+        {/* 连线的悬停区：透明的粗线，只有线条本身接鼠标 */}
+        <svg className="pointer-events-none absolute inset-0 z-[5]" width={size.w} height={size.h} aria-hidden>
+          {hits.map(({ edge, d }) => {
+            const key = `${edge.from}-${edge.to}`
+            const track = (e: React.MouseEvent) => {
+              const r = wrap.current?.getBoundingClientRect()
+              if (r) setHoverEdge({ key, x: e.clientX - r.left, y: e.clientY - r.top })
+            }
+            return (
+              <path
+                key={key}
+                d={d}
+                fill="none"
+                stroke="transparent"
+                strokeWidth={14}
+                className="cursor-help"
+                style={{ pointerEvents: 'stroke' }}
+                onMouseEnter={track}
+                onMouseMove={track}
+                onMouseLeave={() => setHoverEdge(null)}
+              />
+            )
+          })}
+        </svg>
+        {hoverEdge ? <EdgeTip hover={hoverEdge} edges={edges} width={size.w} /> : null}
+
         {/* 连线文字：画在卡片上层；同一条空隙里的几段文字按高度错开，不互相压住 */}
         <div className="pointer-events-none absolute inset-0 z-10" aria-hidden>
           {spread(labels).map((label) => (
@@ -327,14 +361,7 @@ export function ChainMap({
         </div>
       </div>
       {active ? (
-        <DetailCard
-          area={wrap.current ?? undefined}
-          anchor={nodeEls.current.get(active)}
-          node={nodeById.get(active)}
-          edges={edges}
-          nodeById={nodeById}
-          rivals={rivalsOf(nodeById.get(active))}
-        />
+        <DetailCard area={wrap.current ?? undefined} anchor={nodeEls.current.get(active)} node={nodeById.get(active)} rivals={rivalsOf(nodeById.get(active))} />
       ) : null}
     </div>
   )
@@ -349,7 +376,7 @@ function peerLabel(peer: Peer): string {
 const SUFFIX = /[\s,]+(Inc|Corp|Corporation|Co|Company|Ltd|Limited|plc|S\.?A|N\.?V|AG|SE|Holdings?|Group|Technology|Technologies|Class [A-C])\.?$/i
 function shortName(name: string): string {
   let out = name.trim()
-  for (let prev = ''; prev !== out; ) {
+  for (let prev = ''; prev !== out;) {
     prev = out
     out = out.replace(SUFFIX, '').replace(/-(A|B|C|W|SW|S)$/, '')
   }
@@ -427,16 +454,12 @@ function DetailCard({
   area,
   anchor,
   node,
-  edges,
-  nodeById,
   rivals = [],
 }: {
   /** 整张图的容器：用来找连线文字的位置，弹框尽量不压住它们 */
   area?: HTMLElement
   anchor?: HTMLElement
   node?: ChainNode
-  edges: ChainEdge[]
-  nodeById: Map<string, ChainNode>
   /** 在这块业务上竞争的对手，只列名字 */
   rivals?: Peer[]
 }) {
@@ -449,8 +472,7 @@ function DetailCard({
     x2: number
     y2: number
   } | null>(null)
-  const links = node ? edges.filter((edge) => (edge.from === node.id || edge.to === node.id) && (edge.detail || edge.label)) : []
-  const hasDetail = node != null && (node.detail != null || (node.facts?.length ?? 0) > 0 || links.some((edge) => edge.detail) || rivals.length > 0)
+  const hasDetail = node != null && (node.detail != null || (node.facts?.length ?? 0) > 0 || rivals.length > 0)
 
   useLayoutEffect(() => {
     if (!hasDetail || !anchor) return
@@ -574,26 +596,24 @@ function DetailCard({
           </div>
         ) : null}
         {node.detail ? <p className="m-0 mt-2.5 text-[12.5px] leading-relaxed text-muted">{pick(node.detail)}</p> : null}
-        {links.length ? (
-          <ul className="m-0 mt-3 list-none space-y-2 border-t border-border p-0 pt-2.5">
-            {links.map((edge) => {
-              const out = edge.from === node.id
-              const other = nodeById.get(out ? edge.to : edge.from)
-              return (
-                <li key={`${edge.from}-${edge.to}`} className="text-xs leading-relaxed">
-                  <div className="font-medium">
-                    <span className="text-muted">{out ? '→ ' : '← '}</span>
-                    {other ? pick(other.label) : ''}
-                    {edge.label ? <span className="text-accent"> · {pick(edge.label)}</span> : null}
-                  </div>
-                  {edge.detail ? <div className="text-muted">{pick(edge.detail)}</div> : null}
-                </li>
-              )
-            })}
-          </ul>
-        ) : null}
       </div>
     </>,
     document.body,
+  )
+}
+
+/** 悬停连线时鼠标旁的说明：只写一两句细节（流向什么已由线上的标签说明） */
+function EdgeTip({ hover, edges, width }: { hover: { key: string; x: number; y: number }; edges: ChainEdge[]; width: number }) {
+  const edge = edges.find((e) => `${e.from}-${e.to}` === hover.key)
+  if (!edge) return null
+  const W = 280
+  const left = hover.x + 14 + W > width ? hover.x - 14 - W : hover.x + 14
+  return (
+    <div
+      className="pointer-events-none absolute z-20 rounded-lg border border-accent/40 bg-surface px-3 py-2 text-xs leading-relaxed text-muted shadow-lg"
+      style={{ left: Math.max(0, left), top: hover.y + 12, width: W }}
+    >
+      {pick(edge.detail ?? edge.label!)}
+    </div>
   )
 }
